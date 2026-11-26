@@ -39,7 +39,7 @@ func demo() {
 
 	// Test 3: Sector alerts
 	place(g, "Al", 5, 5)
-	place(g, "Same", 5, 4)
+	place(g, "Sam", 5, 4)
 	place(g, "Mia", 4, 5)
 	place(g, "Raj", 5, 7)
 

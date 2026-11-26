@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arena - God's eye</title>
+<style>
+  :root { --bg:#0e1320; --panel:#161d2f; --text:#e6e9f2; --muted:#8b93a8;
+          --accent:#3ddc97; --danger:#ff5c6c; --warn:#ffb84d; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family: system-ui, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 1.3rem; margin: 0 0 4px; }
+  .card { background: var(--panel); border-radius: 12px; padding: 16px; margin-bottom: 12px; }
+  .small { color: var(--muted); font-size: .85rem; line-height: 1.5; }
+  .err { color: var(--danger); min-height: 1.2em; }
+  .hidden { display:none !important; }
+  #view { display:flex; gap:16px; flex-wrap:wrap; }
+  canvas { background:#000; border-radius:8px; max-width:100%; height:auto; display:block; }
+  #side { flex: 1 1 260px; min-width: 240px; }
+  .row { display:flex; justify-content:space-between; gap:8px; padding:6px 0; border-bottom:1px solid #2c3652; }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:8px; }
+  .code { color: var(--accent); letter-spacing: .25em; font-weight: 700; }
+</style>
+</head>
+<body>
+<main>
+  <h1>God's eye <span class="small">(read-only host view)</span></h1>
+  <div class="small">Party <span id="code" class="code"></span></div>
+  <div id="msg" class="err"></div>
+
+  <section id="wait" class="card hidden">
+    <div>Waiting for the match to start.</div>
+    <div class="small" id="waitPlayers"></div>
+  </section>
+
+  <section id="view" class="hidden">
+    <div><canvas id="board"></canvas></div>
+    <div id="side" class="card">
+      <div id="roundText">Round 0</div>
+      <div id="table"></div>
+      <p class="small">
+        Every player is drawn on the grid. 💥 hit and ✖ miss mark this round's shots,
+        ☠ marks where a player was shot. Players only ever see their own view; this
+        page is only for the host and cannot change the game.
+      </p>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const DIRS = {
+  "Up": [0, -1], "Down": [0, 1], "Left": [-1, 0], "Right": [1, 0],
+  "Up-Left": [-1, -1], "Up-Right": [1, -1], "Down-Left": [-1, 1], "Down-Right": [1, 1],
+};
+const COLORS = ["#3ddc97", "#ff5c6c", "#ffb84d", "#6ea8ff", "#c792ea", "#4dd0e1", "#f78fb3", "#d4e157"];
+
+const G = { grid: 0, cell: 0, rounds: 0, round: 0, players: [], prev: {}, colors: {}, ended: false };
+const cv = $("board");
+const ctx = cv.getContext("2d");
+
+// The host's page passes the code and token in the address fragment
+// (#CODE.TOKEN). Fragments are never sent to the server, and we remove
+// it from the address bar right away.
+const parts = location.hash.slice(1).split(".");
+const code = (parts[0] || "").toUpperCase();
+const token = parts[1] || "";
+history.replaceState(null, "", location.pathname);
+
+function fail(text) { $("msg").textContent = text; }
+
+if (!code || !token) {
+  fail("Open this page from the host's lobby using the God's eye button.");
+} else {
+  $("code").textContent = code;
+  connect();
+}
+
+function connect() {
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  const ws = new WebSocket(proto + "://" + location.host + "/spectate?code=" + encodeURIComponent(code));
+  // the token goes in the first message, not in the URL
+  ws.onopen = () => ws.send(JSON.stringify({ token: token }));
+  ws.onmessage = (e) => {
+    let m;
+    try { m = JSON.parse(e.data); } catch (err) { return; }
+    handle(m);
+  };
+  ws.onclose = () => { if (!G.ended) fail("Disconnected from the server."); };
+}
+
+function handle(m) {
+  switch (m.type) {
+    case "lobby":
+      if (!G.grid) {
+        $("wait").classList.remove("hidden");
+        $("waitPlayers").textContent = "Players so far: " + ((m.players || []).join(", ") || "none");
+      }
+      break;
+    case "start":
+      G.grid = m.gridSize;
+      G.rounds = m.rounds;
+      G.cell = Math.max(18, Math.floor(Math.min(600, window.innerWidth - 32) / G.grid));
+      cv.width = G.cell * G.grid;
+      cv.height = G.cell * G.grid;
+      $("wait").classList.add("hidden");
+      $("view").classList.remove("hidden");
+      break;
+    case "god":
+      onSnapshot(m);
+      break;
+    case "end":
+      G.ended = true;
+      $("roundText").textContent = "Match over. Final scores are in the table.";
+      break;
+    case "error":
+      fail(m.message);
+      break;
+  }
+}
+
+function onSnapshot(m) {
+  if (!G.grid) {
+    G.grid = m.gridSize;
+    G.rounds = m.rounds;
+    G.cell = Math.max(18, Math.floor(Math.min(600, window.innerWidth - 32) / G.grid));
+    cv.width = G.cell * G.grid;
+    cv.height = G.cell * G.grid;
+    $("wait").classList.add("hidden");
+    $("view").classList.remove("hidden");
+  }
+  // remember where everyone stood before this round, to show where shots landed
+  G.prev = {};
+  for (const p of G.players) G.prev[p.name] = { x: p.x, y: p.y };
+  G.players = m.players || [];
+  G.round = m.round;
+  G.players.forEach((p, i) => { G.colors[p.name] = COLORS[i % COLORS.length]; });
+
+  $("roundText").textContent = "Round " + m.round + " / " + G.rounds;
+  renderTable();
+  draw();
+}
+
+function renderTable() {
+  const box = $("table");
+  box.textContent = "";
+  const sorted = G.players.slice().sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
+  for (const p of sorted) {
+    const row = document.createElement("div");
+    row.className = "row";
+    const left = document.createElement("span");
+    const dot = document.createElement("span");
+    dot.className = "dot";
+    dot.style.background = G.colors[p.name];
+    left.appendChild(dot);
+    left.appendChild(document.createTextNode(p.name + (p.died ? " ☠" : "") + (p.didScan ? " 👁" : "")));
+    const right = document.createElement("span");
+    right.textContent = p.score.toFixed(2) + "  charge " + p.charge + "/3";
+    row.appendChild(left);
+    row.appendChild(right);
+    box.appendChild(row);
+  }
+}
+
+function inside(x, y) { return x >= 0 && y >= 0 && x < G.grid && y < G.grid; }
+
+function mark(cx, cy, text) {
+  const c = G.cell;
+  ctx.font = Math.floor(c * 0.6) + "px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#e6e9f2";
+  ctx.fillText(text, cx * c + c / 2, cy * c + c / 2);
+}
+
+function draw() {
+  const N = G.grid, c = G.cell;
+  if (!N) return;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      ctx.fillStyle = (x + y) % 2 ? "#1b2440" : "#18213a";
+      ctx.fillRect(x * c, y * c, c, c);
+    }
+  }
+
+  for (const p of G.players) {
+    // shots fired this round, drawn on the cells they targeted
+    const origin = p.died && G.prev[p.name] ? G.prev[p.name] : { x: p.x, y: p.y };
+    for (const s of p.shots || []) {
+      const d = DIRS[s.dir];
+      if (d && inside(origin.x + d[0], origin.y + d[1])) mark(origin.x + d[0], origin.y + d[1], s.hit ? "💥" : "✖");
+    }
+    // where a shot player stood before respawning
+    if (p.died && G.prev[p.name]) mark(G.prev[p.name].x, G.prev[p.name].y, "☠");
+  }
+
+  for (const p of G.players) {
+    const mx = p.x * c + c / 2, my = p.y * c + c / 2;
+    ctx.fillStyle = G.colors[p.name];
+    ctx.beginPath();
+    ctx.arc(mx, my, c * 0.36, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#0e1320";
+    ctx.font = "bold " + Math.max(9, Math.floor(c * 0.3)) + "px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(p.name.slice(0, 3), mx, my);
+  }
+
+  ctx.strokeStyle = "#5b6b9a";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(1.5, 1.5, cv.width - 3, cv.height - 3);
+}
+</script>
+</body>
+</html>

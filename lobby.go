@@ -14,7 +14,7 @@ import (
 const (
 	maxRooms          = 50
 	maxFailsPerMinute = 10
-	codeAlphabet      = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567890"
+	codeAlphabet      = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 )
 
 type failRecord struct {
@@ -117,6 +117,7 @@ func (l *Lobby) RecordFail(ip string) {
 	rec, ok := l.fails[ip]
 	if !ok || time.Since(rec.since) > time.Minute {
 		l.fails[ip] = &failRecord{count: 1, since: time.Now()}
+		return
 	}
 	rec.count++
 }

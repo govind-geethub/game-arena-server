@@ -71,6 +71,7 @@
     <p class="small">Share this code. Only players who enter it can join this party.</p>
     <div id="playerList"></div>
     <div class="row"><button id="startBtn" class="primary hidden">Start match</button></div>
+    <div class="row"><button id="godBtn" class="hidden">Open God's eye (host only)</button></div>
     <div id="lobbyMsg" class="err"></div>
   </section>
 
@@ -223,6 +224,9 @@ $("startBtn").onclick = async () => {
 };
 
 $("againBtn").onclick = () => location.reload();
+$("godBtn").onclick = () => {
+  window.open("/godseye.html#" + S.code + "." + S.token, "_blank");
+};
 
 // ---------- messages from the server ----------
 function handle(m) {
@@ -251,6 +255,7 @@ function onLobby(m) {
     list.appendChild(chip);
   }
   $("startBtn").classList.toggle("hidden", !S.host);
+  $("godBtn").classList.toggle("hidden", !S.host);
 }
 
 function onStart(m) {

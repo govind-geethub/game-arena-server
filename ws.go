@@ -14,7 +14,7 @@ import (
 
 // ClientMsg: browser sends to each client: one action per msg
 type ClientMsg struct {
-	Action string `jason:"action"`
+	Action string `json:"action"`
 	Dir    string `json:"dir"`
 	Dir2   string `json:"dir2"`
 }
@@ -103,26 +103,7 @@ func (l *Lobby) HandleWS(w http.ResponseWriter, r *http.Request) {
 	}
 
 	defer room.Leave(c)
-
-	// writer: sends this player's queued msg
-	go func() {
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-c.done:
-				return
-			case b := <-c.send:
-				wctx, wcancel := context.WithTimeout(ctx, 5*time.Second)
-				err := conn.Write(wctx, websocket.MessageText, b)
-				wcancel()
-				if err != nil {
-					cancel()
-					return
-				}
-			}
-		}
-	}()
+	go writeLoop(ctx, cancel, conn, c)
 
 	// Reader: turns this player's msg -> action
 	for {
