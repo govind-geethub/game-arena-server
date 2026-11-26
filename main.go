@@ -13,7 +13,10 @@ func main() {
 		return
 	}
 
-	lobby := NewLobby(10*time.Second, 20)
+	cfg := LoadConfig()
+	CellsPerPlayer = cfg.CellsPerPlayer
+
+	lobby := NewLobby(cfg.RoundLen, cfg.Rounds)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/create", lobby.HandleCreate)
@@ -23,11 +26,11 @@ func main() {
 	mux.Handle("/", http.FileServer(http.Dir("static")))
 
 	srv := &http.Server{
-		Addr:              ":8080",
+		Addr:              cfg.Addr,
 		Handler:           mux,
 		ReadHeaderTimeout: 5 * time.Second, // drops the client who connect & stall
 	}
 
-	log.Println("Listening on :8080")
+	log.Printf("Listening on %s (round %v, %d rounds, %d cells per player)", cfg.Addr, cfg.RoundLen, cfg.Rounds, cfg.CellsPerPlayer)
 	log.Fatal(srv.ListenAndServe())
 }

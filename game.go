@@ -6,11 +6,12 @@ import (
 )
 
 const (
-	UnitsPerKill   = 840
-	MaxCharge      = 3
-	CellsPerPlayer = 10
-	NumDirections  = 8
+	UnitsPerKill  = 840
+	MaxCharge     = 3
+	NumDirections = 8
 )
+
+var CellsPerPlayer = 10
 
 // Chunk 1: Types and Directions
 type Direction int
