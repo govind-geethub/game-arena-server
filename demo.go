@@ -45,6 +45,18 @@ func demo() {
 
 	v, _ := g.ViewFor("Al")
 	fmt.Println("Alerts: Front", v.Front, "Back", v.Back, "Sides", v.Sides, "Near", v.Near)
+
+	// test 4: surge reaches players within 2 cells only
+	g = NewGame(12)
+	place(g, "Al", 5, 5)
+	g.Players["Al"].Charge = MaxCharge
+	place(g, "Sam", 5, 7)
+	place(g, "Mia", 10, 10)
+
+	fb = g.ResolveRound(map[string]Action{
+		"Al": {Type: ActionDouble, Dir: Left, Dir2: Right},
+	})
+	fmt.Println("Surge: Al", fb["Al"].Surge, "Sam", fb["Sam"].Surge, "Mia", fb["Mia"].Surge)
 }
 
 // bot sends inputs

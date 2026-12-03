@@ -128,6 +128,7 @@ type Feedback struct {
 	DidScan  bool
 	Scan     []Direction // directions of adjacent enemies
 	Notice   string      // why the request was refused, if it was
+	Surge    bool
 }
 
 type View struct {
@@ -329,6 +330,15 @@ func (g *Game) ResolveRound(actions map[string]Action) map[string]*Feedback {
 			fb[id].Shots = append(fb[id].Shots, ShotResult{Dir: d, Hit: v != nil})
 			if v != nil {
 				shotsOn[v.ID] = append(shotsOn[v.ID], id)
+			}
+		}
+	}
+
+	// surge: players within 2 cells of a dobule attack will sense it (start position)
+	for id := range usedCharge {
+		for oid := range g.Players {
+			if oid != id && distance(start[id].x, start[id].y, start[oid].x, start[oid].y) <= 2 {
+				fb[oid].Surge = true
 			}
 		}
 	}

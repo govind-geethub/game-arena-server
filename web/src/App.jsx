@@ -43,8 +43,8 @@ export default function App() {
       <input
         value={name}
         onChange={(e) => setName(e.target.value)}
-        placholder="Your Name"
-        maxLenght={16}
+        placeholder="Your Name"
+        maxLength={16}
         />
         <button onClick={createParty}>Create Party</button>
         <pre>{log.join('\n\n')}</pre>

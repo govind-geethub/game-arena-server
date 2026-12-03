@@ -61,6 +61,7 @@ type RoundMsg struct {
 	DidScan  bool      `json:"didScan"`
 	Scan     []string  `json:"scan"`
 	Notice   string    `json:"notice"`
+	Surge    bool      `json:"surge"`
 }
 
 type ScoreMsg struct {
@@ -253,6 +254,7 @@ func (r *Room) sendRoundLocked(round int, id string, c *Client, f *Feedback) {
 		DidScan:  f.DidScan,
 		Scan:     dirNames(f.Scan),
 		Notice:   f.Notice,
+		Surge:    f.Surge,
 	})
 }
 
