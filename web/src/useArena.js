@@ -12,10 +12,12 @@ export function useArena() {
   const [match, setMatch] = useState(null) // the "start" message
   const [lastRound, setLastRound] = useState(null) // the newest "round" message
   const [scores, setScores] = useState([]) // final scores from "end"
+  const [prevPos, setPrevPos] = useState(null) // where you stood the round before 
 
   const wsRef = useRef(null)
   const tokenRef = useRef('') // host token, only the host has one
   const endedRef = useRef(false)
+  const lastRef = useRef(null)  // newest round msg, kept to find prev pos.
 
   function handle(m) {
     switch (m.type) {
@@ -26,12 +28,18 @@ export function useArena() {
         break
       case 'start':
         setMatch(m)
+        lastRef.current = null
+        setPrevPos(null)
         setLastRound(null)
         setScreen('game')
         break
-      case 'round':
+      case 'round': {
+        const old = lastRef.current
+        setPrevPos(old ? {x: old.x, y: old.y} : null)
+        lastRef.current = m
         setLastRound(m)
         break
+      }
       case 'end':
         endedRef.current = true
         setScores(m.scores || [])
@@ -119,7 +127,7 @@ export function useArena() {
   }
 
   return {
-    screen, name, code, players, isHost, error, match, lastRound, scores,
+    screen, name, code, players, isHost, error, match, lastRound, prevPos, scores,
     createParty, joinParty, startMatch,
   }
 }
