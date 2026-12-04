@@ -2,6 +2,7 @@ import { useArena } from './useArena'
 import JoinScreen from './JoinScreen'
 import LobbyScreen from './LobbyScreen'
 import Board from './Board'
+import SidePanel from './SidePanel'
 
 export default function App() {
   const arena = useArena()
@@ -28,15 +29,13 @@ export default function App() {
       )}
 
       {arena.screen === 'game' && arena.match && (
-        <div>
-          <p> 
-            Round {arena.lastRound ? arena.lastRound.round : 0} / {arena.match.rounds}
-          </p>
+        <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap'}}>
           <Board
             gridSize={arena.match.gridSize}
             round={arena.lastRound}
             prevPos={arena.prevPos}
           />
+          <SidePanel round={arena.lastRound} match={arena.match} />
         </div>
       )}
 
