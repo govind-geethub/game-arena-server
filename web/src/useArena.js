@@ -126,8 +126,13 @@ export function useArena() {
     }
   }
 
+  function sendAction(obj) {
+    const ws = wsRef.current
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj))
+  }
+
   return {
     screen, name, code, players, isHost, error, match, lastRound, prevPos, scores,
-    createParty, joinParty, startMatch,
+    createParty, joinParty, startMatch, sendAction,
   }
 }

@@ -4,6 +4,7 @@ import LobbyScreen from './LobbyScreen'
 import Board from './Board'
 import SidePanel from './SidePanel'
 import EndScreen from './EndScreen'
+import Controls from './Controls'
 
 export default function App() {
   const arena = useArena()
@@ -39,7 +40,14 @@ export default function App() {
             round={arena.lastRound}
             prevPos={arena.prevPos}
           />
-          <SidePanel round={arena.lastRound} match={arena.match} />
+          <div className="side">
+            <SidePanel round={arena.lastRound} match={arena.match} />
+            <Controls
+              round={arena.lastRound}
+              match={arena.match}
+              onAction={arena.sendAction}
+            />
+          </div>
         </div>
       )}
 

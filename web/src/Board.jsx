@@ -139,15 +139,9 @@ function draw(ctx, grid, cell, m, prev, a, time) {
     ctx.fillRect(0, 0, size, size)
   }
   if (a.danger > 0.01) {
-    // enemy next to you: a red wash around your cell
-    glow(ctx, cx, cy, cell * 1.8, RED, 0.5 * a.danger * pulse)
-  }
-  // which side the danger is on (sector only, never the exact cell)
-  if (a.front > 0.01) glow(ctx, cx, py, cell * 1.2, RED, 0.55 * a.front * pulse)
-  if (a.back > 0.01) glow(ctx, cx, py + cell, cell * 1.2, RED, 0.55 * a.back * pulse)
-  if (a.sides > 0.01) {
-    glow(ctx, px, cy, cell * 1.2, AMBER, 0.55 * a.sides * pulse)
-    glow(ctx, px + cell, cy, cell * 1.2, AMBER, 0.55 * a.sides * pulse)
+    // enemy next to you: red light all around you, identical in every direction
+    glow(ctx, cx, cy, cell * 2.0, RED, 0.55 * a.danger * pulse)
+    glow(ctx, cx, cy, cell * 1.1, RED, 0.35 * a.danger * pulse)
   }
   ctx.restore()
 
