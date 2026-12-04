@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"regexp"
@@ -19,10 +20,17 @@ const (
 
 var (
 	nameRe       = regexp.MustCompile(`^[A-Za-z0-9_]{1,16}$`)
+	tokenRe      = regexp.MustCompile(`^[0-9a-f]{32}$`)
 	ErrForbidden = errors.New("forbidden")
 )
 
 // ----- msg sent to Browsers -----
+type WelcomeMsg struct {
+	Type  string `json:"type"`
+	Token string `json:"token"`
+	Name  string `json:"name"`
+}
+
 type LobbyMsg struct {
 	Type    string   `json:"type"`
 	Code    string   `json:"code"`
@@ -101,10 +109,11 @@ type GodMsg struct {
 // ---- client ----
 
 type Client struct {
-	ID   string
-	send chan []byte
-	done chan struct{}
-	once sync.Once
+	ID    string
+	send  chan []byte
+	done  chan struct{}
+	once  sync.Once
+	token string // token used to clean up when they leave lobby
 }
 
 func newClient(id string) *Client {
@@ -143,6 +152,10 @@ type Room struct {
 	server     *Server
 	spectators map[*Client]bool
 	curRound   int
+	tokens     map[string]string   // token -> player name
+	lastRound  map[string]RoundMsg // new update per player, for rejoining
+	lastGod    *GodMsg             // newest full picture, for late spectators
+	startMsg   StartMsg            // for rejoining and late spectators
 }
 
 func NewRoom(code, hostToken string, roundLen time.Duration, maxRounds int) *Room {
@@ -154,6 +167,8 @@ func NewRoom(code, hostToken string, roundLen time.Duration, maxRounds int) *Roo
 		createdAt:  time.Now(),
 		clients:    make(map[string]*Client),
 		spectators: make(map[*Client]bool),
+		tokens:     make(map[string]string),
+		lastRound:  make(map[string]RoundMsg),
 	}
 }
 
@@ -177,30 +192,65 @@ func (r *Room) broadcastLocked(msg any) {
 	}
 }
 
-// Join adds a player only can join if match has not start
-func (r *Room) Join(name string) (*Client, error) {
-	if !nameRe.MatchString(name) {
-		return nil, errors.New("Name must be 1-16 letter, digits or underscores")
-	}
-
+// Join adds a player, or lets a known player come back
+// returns  the client and token browser saves it
+func (r *Room) Join(name, token string) (*Client, string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+
+	// known token
+	if token != "" {
+		if oldName, known := r.tokens[token]; known {
+			return r.rejoinLocked(oldName, token)
+		}
+	}
+
+	if !nameRe.MatchString(name) {
+		return nil, "", errors.New("name must be 1-16 letters, digits or underscores")
+	}
 	if r.started {
-		return nil, errors.New("Match already started")
+		return nil, "", errors.New("match already started")
 	}
-
 	if len(r.clients) >= MaxPlayers {
-		return nil, errors.New("Party is Full")
+		return nil, "", errors.New("party is full")
+	}
+	if _, taken := r.clients[name]; taken {
+		return nil, "", errors.New("name already taken")
 	}
 
-	if _, taken := r.clients[name]; taken {
-		return nil, errors.New("Name already taken")
+	if !tokenRe.MatchString(token) {
+		token = hex.EncodeToString(randBytes(16)) // new or, didn't match give out new one
+	}
+
+	r.tokens[token] = name
+	c := newClient(name)
+	c.token = token
+	r.clients[name] = c
+	c.Send(WelcomeMsg{Type: "welcome", Token: token, Name: name})
+	r.broadcastLocked(r.lobbyLocked())
+	return c, token, nil
+}
+
+// rejoinLocked puts a returning player back on a fresh connection
+func (r *Room) rejoinLocked(name, token string) (*Client, string, error) {
+	if old := r.clients[name]; old != nil {
+		old.Close() // drop old connection, new one takes over
 	}
 
 	c := newClient(name)
+	c.token = token
 	r.clients[name] = c
-	r.broadcastLocked(r.lobbyLocked())
-	return c, nil
+	c.Send(WelcomeMsg{Type: "welcome", Token: token, Name: name})
+
+	if r.started {
+		c.Send(r.startMsg)
+		if m, ok := r.lastRound[name]; ok {
+			c.Send(m)
+		}
+	} else {
+		r.broadcastLocked(r.lobbyLocked())
+	}
+	return c, token, nil
 }
 
 // Leave removes the player from the party
@@ -215,6 +265,7 @@ func (r *Room) Leave(c *Client) {
 	if r.clients[c.ID] == c {
 		delete(r.clients, c.ID)
 		r.broadcastLocked(r.lobbyLocked())
+		delete(r.tokens, c.token)
 	}
 }
 
@@ -243,7 +294,7 @@ func (r *Room) sendRoundLocked(round int, id string, c *Client, f *Feedback) {
 	for _, s := range f.Shots {
 		shots = append(shots, ShotMsg{Dir: s.Dir.String(), Hit: s.Hit})
 	}
-	c.Send(RoundMsg{
+	msg := RoundMsg{
 		Type: "round", Round: round,
 		X: v.X, Y: v.Y, Charge: v.Charge,
 		Front: v.Front, Back: v.Back, Sides: v.Sides, Near: v.Near,
@@ -255,7 +306,9 @@ func (r *Room) sendRoundLocked(round int, id string, c *Client, f *Feedback) {
 		Scan:     dirNames(f.Scan),
 		Notice:   f.Notice,
 		Surge:    f.Surge,
-	})
+	}
+	r.lastRound[id] = msg
+	c.Send(msg)
 }
 
 func dirNames(dirs []Direction) []string {
@@ -291,13 +344,14 @@ func (r *Room) Start(token string) error {
 	srv.OnRound = r.onRound
 	r.game, r.server, r.started = game, srv, true
 
-	r.broadcastLocked(StartMsg{
+	r.startMsg = StartMsg{
 		Type:     "start",
 		GridSize: game.Size,
 		Rounds:   r.maxRounds,
 		RoundMs:  int(r.roundLen / time.Millisecond),
 		Players:  len(game.Players),
-	})
+	}
+	r.broadcastLocked(r.startMsg)
 
 	// round 0 everyone gets their own position
 	for id, c := range r.clients {
@@ -398,11 +452,8 @@ func (r *Room) godSnapshotLocked(round int, fb map[string]*Feedback) GodMsg {
 }
 
 func (r *Room) sendGodLocked(round int, fb map[string]*Feedback) {
-	if len(r.spectators) == 0 {
-		return
-	}
-
 	snap := r.godSnapshotLocked(round, fb)
+	r.lastGod = &snap
 	for c := range r.spectators {
 		c.Send(snap)
 	}
@@ -424,12 +475,12 @@ func (r *Room) Spectate(token string) (*Client, error) {
 	c := newClient("spectator")
 	r.spectators[c] = true
 	c.Send(r.lobbyLocked())
+
 	if r.started {
-		c.Send(StartMsg{
-			Type: "start", GridSize: r.game.Size, Rounds: r.maxRounds,
-			RoundMs: int(r.roundLen / time.Millisecond), Players: len(r.game.Players),
-		})
-		c.Send(r.godSnapshotLocked(r.curRound, nil))
+		c.Send(r.startMsg)
+		if r.lastGod != nil {
+			c.Send(*r.lastGod)
+		}
 	}
 	return c, nil
 }

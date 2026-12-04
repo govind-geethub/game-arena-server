@@ -57,6 +57,22 @@ func demo() {
 		"Al": {Type: ActionDouble, Dir: Left, Dir2: Right},
 	})
 	fmt.Println("Surge: Al", fb["Al"].Surge, "Sam", fb["Sam"].Surge, "Mia", fb["Mia"].Surge)
+
+	// test 5: a returning token gets the same player back
+	room := NewRoom("TEST01", "hosttoken", time.Second, 5)
+	c1, tokAl, _ := room.Join("Al", "")
+	room.Join("Sam", "")
+	c2, tokBack, err := room.Join("", tokAl)
+	closed := false
+	select {
+	case <-c1.done:
+		closed = true
+	default:
+	}
+
+	fmt.Println("Rejoin: name", c2.ID, "same token", tokBack == tokAl, "old closed", closed, "err", err)
+	_, _, err = room.Join("Al", "")
+	fmt.Println("Rejoin: same name, new person ->", err)
 }
 
 // bot sends inputs

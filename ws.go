@@ -96,7 +96,22 @@ func (l *Lobby) HandleWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	c, err := room.Join(r.URL.Query().Get("name"))
+	// token will arrive in the msg not in URL
+	// if nothing arrives under 5s, connection drops
+	timer := time.AfterFunc(5*time.Second, cancel)
+	_, data, err := conn.Read(ctx)
+	timer.Stop()
+	if err != nil {
+		return
+	}
+	var hello struct {
+		Token string `json:"token"`
+	}
+	if json.Unmarshal(data, &hello) != nil {
+		refuse(ctx, conn, "bad request")
+		return
+	}
+	c, _, err := room.Join(r.URL.Query().Get("name"), hello.Token)
 	if err != nil {
 		refuse(ctx, conn, err.Error())
 		return
