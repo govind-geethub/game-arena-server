@@ -103,14 +103,14 @@ function draw(ctx, grid, cell, m, prev, a, time) {
   // tiles
   for (let y = 0; y < grid; y++) {
     for (let x = 0; x < grid; x++) {
-      ctx.fillStyle = (x + y) % 2 ? '#1b2440' : '#18213a'
+            ctx.fillStyle = (x + y) % 2 ? '#141824' : '#0c0f17'
       ctx.fillRect(x * cell, y * cell, cell, cell)
     }
   }
 
   // fog: everything hidden except your own cell, and the 3x3 around you after a scan
   const reach = m.didScan ? 1 : 0
-  ctx.fillStyle = 'rgba(6, 9, 16, 0.93)'
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.94)'
   for (let y = 0; y < grid; y++) {
     for (let x = 0; x < grid; x++) {
       if (Math.abs(x - x0) > reach || Math.abs(y - y0) > reach) {
@@ -202,7 +202,7 @@ function draw(ctx, grid, cell, m, prev, a, time) {
   }
 
   // outer wall
-  ctx.strokeStyle = '#5b6b9a'
+  ctx.strokeStyle = '#2f3a58'
   ctx.lineWidth = 3
   ctx.strokeRect(1.5, 1.5, size - 3, size - 3)
 }
@@ -247,7 +247,15 @@ export default function Board({ gridSize, round, prevPos }) {
       ref={canvasRef}
       width={size}
       height={size}
-      style={{ background: '#000', borderRadius: 8, maxWidth: '100%', height: 'auto', display: 'block' }}
+      style={{
+        background: '#000',
+        border: '1px solid #242b3d',
+        borderRadius: 12,
+        boxShadow: '0 0 40px rgba(61, 220, 151, 0.12)',
+        maxWidth: '100%',
+        height: 'auto',
+        display: 'block',
+      }}
     />
   )
 }

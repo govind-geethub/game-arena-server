@@ -3,12 +3,16 @@ import JoinScreen from './JoinScreen'
 import LobbyScreen from './LobbyScreen'
 import Board from './Board'
 import SidePanel from './SidePanel'
+import EndScreen from './EndScreen'
 
 export default function App() {
   const arena = useArena()
+  const inGame = arena.screen === 'game' && arena.match
 
   return (
-    <div style={{ padding: 16, fontFamily: 'system-ui, sans-serif', textAlign: 'left' }}>
+    <div className="app">
+      <h1 className={'logo' + (inGame ? ' small' : '')}>Arena</h1>
+
       {arena.screen === 'join' && (
         <JoinScreen
           error={arena.error}
@@ -28,8 +32,8 @@ export default function App() {
         />
       )}
 
-      {arena.screen === 'game' && arena.match && (
-        <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap'}}>
+      {inGame && (
+        <div className="game">
           <Board
             gridSize={arena.match.gridSize}
             round={arena.lastRound}
@@ -39,16 +43,7 @@ export default function App() {
         </div>
       )}
 
-      {arena.screen === 'end' && (
-        <div>
-          <p>Match over. Final scores:</p>
-          {arena.scores.map((s) => (
-            <div key={s.name}>
-              {s.name}: {s.score.toFixed(2)}
-            </div>
-          ))}
-        </div>
-      )}
+      {arena.screen === 'end' && <EndScreen scores={arena.scores} name={arena.name} />}
     </div>
   )
 }

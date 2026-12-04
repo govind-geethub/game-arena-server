@@ -18,20 +18,9 @@ function noticeText(m) {
 }
 
 function AlertTile({ label, n }) {
-  const hot = n > 0
   return (
-    <div
-      style={{
-        background: hot ? '#3a1f26' : '#0e1320',
-        color: hot ? '#ff5c6c' : '#8b93a8',
-        borderRadius: 8,
-        padding: '8px 4px',
-        textAlign: 'center',
-        fontSize: '0.75rem',
-        transition: 'background 0.4s, color 0.4s',
-      }}
-    >
-      <b style={{ display: 'block', fontSize: '1.3rem', color: hot ? '#ff5c6c' : '#e6e9f2' }}>{n}</b>
+    <div className={'tile' + (n > 0 ? ' hot' : '')}>
+      <b>{n}</b>
       {label}
     </div>
   )
@@ -42,52 +31,33 @@ export default function SidePanel({ round, match }) {
   const ready = round.charge >= MAX_CHARGE
 
   return (
-    <div
-      style={{
-        background: '#161d2f',
-        color: '#e6e9f2',
-        borderRadius: 12,
-        padding: 16,
-        flex: '1 1 260px',
-        minWidth: 240,
-        maxWidth: 340,
-      }}
-    >
-      <div>
-        Round {round.round} / {match.rounds}
+    <div className="panel">
+      <div className="round-text">
+        Round {round.round} <span className="muted">/ {match.rounds}</span>
       </div>
       <RoundTimer roundMs={match.roundMs} resetKey={round.round} />
 
-      <div style={{ marginBottom: 12 }}>
-        Score: <b>{round.score.toFixed(2)}</b>
+      <div className="score">
+        Score <b>{round.score.toFixed(2)}</b>
       </div>
 
-      <div style={{ fontSize: '0.8rem', color: ready ? '#ffb84d' : '#8b93a8' }}>
+      <div className={'charge-label' + (ready ? ' ready' : '')}>
         Double attack charge{ready ? ' - READY' : ''}
       </div>
-      <div style={{ display: 'flex', gap: 6, margin: '6px 0 12px' }}>
+      <div className="pips">
         {Array.from({ length: MAX_CHARGE }, (_, i) => (
-          <div
-            key={i}
-            style={{
-              width: 26,
-              height: 10,
-              borderRadius: 5,
-              background: i < round.charge ? '#ffb84d' : '#0e1320',
-              transition: 'background 0.3s',
-            }}
-          />
+          <div key={i} className={'pip' + (i < round.charge ? ' on' : '')} />
         ))}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, marginBottom: 12 }}>
+      <div className="alerts">
         <AlertTile label="Front" n={round.front} />
         <AlertTile label="Behind" n={round.back} />
         <AlertTile label="Sides" n={round.sides} />
         <AlertTile label="2 away" n={round.near} />
       </div>
 
-      <div style={{ color: '#ffb84d', minHeight: '1.3em', fontWeight: 600 }}>{noticeText(round)}</div>
+      <div className="notice">{noticeText(round)}</div>
     </div>
   )
 }

@@ -1,38 +1,28 @@
 export default function LobbyScreen({ code, players, name, isHost, error, onStart }) {
   return (
-    <div>
-      <div>Party code</div>
-      <div style={{ fontSize: '2rem', letterSpacing: '0.3em', fontWeight: 700 }}>
-        {code}
-      </div>
-      <p style={{ fontSize: '0.85rem' }}>
-        Share this code. Only players who enter it can join this party.
-      </p>
+    <div className="card">
+      <div className="code-label">Party code</div>
+      <div className="code-big">{code}</div>
+      <p className="muted small">Share this code. Only players who enter it can join this party.</p>
 
-      <div style={{ marginBottom: 12 }}>
+      <div className="chips">
         {players.map((p) => (
-          <span
-            key={p}
-            style={{
-              display: 'inline-block',
-              border: '1px solid #888',
-              borderRadius: 999,
-              padding: '4px 12px',
-              margin: '0 6px 6px 0',
-            }}
-          >
+          <span key={p} className={'chip' + (p === name ? ' me' : '')}>
+            <span className="dot" />
             {p === name ? p + ' (you)' : p}
           </span>
         ))}
       </div>
 
       {isHost ? (
-        <button onClick={onStart}>Start match</button>
+        <button className="btn primary block" onClick={onStart}>
+          Start match
+        </button>
       ) : (
-        <p>Waiting for the host to start the match...</p>
+        <p className="muted">Waiting for the host to start the match...</p>
       )}
 
-      <p style={{ color: 'crimson', minHeight: '1.2em' }}>{error}</p>
+      <p className="error">{error}</p>
     </div>
   )
 }

@@ -12,14 +12,11 @@ export default function RoundTimer({ roundMs, resetKey }) {
     return () => clearInterval(id)
   }, [roundMs, resetKey])
 
-  return (
-    <div style={{ height: 8, background: '#0e1320', borderRadius: 4, overflow: 'hidden', margin: '6px 0 12px' }}>
+    return (
+    <div className="timer-track">
       <div
-        style={{
-          height: '100%',
-          width: pct + '%',
-          background: `hsl(${Math.round(pct * 1.2)}, 70%, 55%)`,
-        }}
+        className="timer-fill"
+        style={{ width: pct + '%', background: `hsl(${Math.round(pct * 1.2)}, 75%, 55%)` }}
       />
     </div>
   )
