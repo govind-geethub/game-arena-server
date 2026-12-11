@@ -1,6 +1,33 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 
 const NAME_RE = /^[A-Za-z0-9_]{1,16}$/
+const SESSION_KEY = 'arena.session'
+// where the God's eye page lives: the Go server (port 8080) while developing
+const GOD_ORIGIN = import.meta.env.DEV ? 'http://localhost:8080' : ''
+
+function loadSession() {
+  try {
+    return JSON.parse(sessionStorage.getItem(SESSION_KEY))
+  } catch {
+    return null
+  }
+}
+
+function saveSession(s) {
+  try {
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(s))
+  } catch {
+    // storage may be blocked; the game still works, only rejoin-after-refresh is lost
+  }
+}
+
+function clearSession() {
+  try {
+    sessionStorage.removeItem(SESSION_KEY)
+  } catch {
+    // nothing to clear
+  }
+}
 
 export function useArena() {
   const [screen, setScreen] = useState('join') // join | lobby | game | end
@@ -11,16 +38,28 @@ export function useArena() {
   const [error, setError] = useState('')
   const [match, setMatch] = useState(null) // the "start" message
   const [lastRound, setLastRound] = useState(null) // the newest "round" message
+  const [prevPos, setPrevPos] = useState(null) // where you stood the round before
   const [scores, setScores] = useState([]) // final scores from "end"
-  const [prevPos, setPrevPos] = useState(null) // where you stood the round before 
 
   const wsRef = useRef(null)
-  const tokenRef = useRef('') // host token, only the host has one
+  const sessionRef = useRef(null) // what we keep in sessionStorage
+  const hostTokenRef = useRef('') // host token, only the host has one
+  const playerTokenRef = useRef('') // this player's own token, issued by the server
   const endedRef = useRef(false)
-  const lastRef = useRef(null)  // newest round msg, kept to find prev pos.
+  const lastRef = useRef(null) // newest round message, kept to find the previous position
+
+  function updateSession(changes) {
+    sessionRef.current = { ...sessionRef.current, ...changes }
+    saveSession(sessionRef.current)
+  }
 
   function handle(m) {
     switch (m.type) {
+      case 'welcome':
+        playerTokenRef.current = m.token
+        setName(m.name)
+        updateSession({ token: m.token, name: m.name })
+        break
       case 'lobby':
         setCode(m.code)
         setPlayers(m.players || [])
@@ -35,17 +74,19 @@ export function useArena() {
         break
       case 'round': {
         const old = lastRef.current
-        setPrevPos(old ? {x: old.x, y: old.y} : null)
+        setPrevPos(old ? { x: old.x, y: old.y } : null)
         lastRef.current = m
         setLastRound(m)
         break
       }
       case 'end':
         endedRef.current = true
+        clearSession()
         setScores(m.scores || [])
         setScreen('end')
         break
       case 'error':
+        clearSession() // the server refused us, so the saved session is no good
         setError(m.message)
         break
     }
@@ -55,6 +96,12 @@ export function useArena() {
     setError('')
     setName(nameToUse)
     endedRef.current = false
+    updateSession({
+      code: codeToJoin,
+      name: nameToUse,
+      token: playerTokenRef.current,
+      hostToken: hostTokenRef.current,
+    })
 
     const proto = location.protocol === 'https:' ? 'wss' : 'ws'
     const url =
@@ -63,7 +110,11 @@ export function useArena() {
     const ws = new WebSocket(url)
     wsRef.current = ws
 
+    // the player token goes in the first message, never in the URL
+    ws.onopen = () => ws.send(JSON.stringify({ token: playerTokenRef.current }))
+
     ws.onmessage = (e) => {
+      if (wsRef.current !== ws) return // an old socket we already replaced
       let m
       try {
         m = JSON.parse(e.data)
@@ -72,12 +123,29 @@ export function useArena() {
       }
       handle(m)
     }
+
     ws.onclose = () => {
-      if (!endedRef.current) {
-        setError((prev) => prev || 'Disconnected from the server.')
-      }
+      if (wsRef.current !== ws || endedRef.current) return
+      setError((prev) => prev || 'Disconnected from the server. Refresh the page to come back.')
     }
   }
+
+  // on page load: if this tab has a saved session, rejoin it
+  useEffect(() => {
+    const s = loadSession()
+    if (s && s.code) {
+      playerTokenRef.current = s.token || ''
+      hostTokenRef.current = s.hostToken || ''
+      setIsHost(Boolean(s.hostToken))
+      connect(s.code, s.name || '')
+    }
+    return () => {
+      const ws = wsRef.current
+      wsRef.current = null
+      if (ws) ws.close()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   async function createParty(nameInput) {
     const n = nameInput.trim()
@@ -89,7 +157,7 @@ export function useArena() {
       const res = await fetch('/create', { method: 'POST' })
       if (!res.ok) throw new Error((await res.text()).trim())
       const data = await res.json()
-      tokenRef.current = data.token
+      hostTokenRef.current = data.token
       setIsHost(true)
       connect(data.code, n)
     } catch (err) {
@@ -108,7 +176,7 @@ export function useArena() {
       setError('Enter the 6-character party code.')
       return
     }
-    tokenRef.current = ''
+    hostTokenRef.current = ''
     setIsHost(false)
     connect(c, n)
   }
@@ -118,7 +186,7 @@ export function useArena() {
     try {
       const res = await fetch('/start?code=' + encodeURIComponent(code), {
         method: 'POST',
-        headers: { 'X-Host-Token': tokenRef.current },
+        headers: { 'X-Host-Token': hostTokenRef.current },
       })
       if (!res.ok) setError((await res.text()).trim())
     } catch {
@@ -131,8 +199,14 @@ export function useArena() {
     if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj))
   }
 
+  // host only: the read-only full view opens in a new tab
+  function openGodsEye() {
+    if (!hostTokenRef.current || !code) return
+    window.open(GOD_ORIGIN + '/godseye.html#' + code + '.' + hostTokenRef.current, '_blank')
+  }
+
   return {
     screen, name, code, players, isHost, error, match, lastRound, prevPos, scores,
-    createParty, joinParty, startMatch, sendAction,
+    createParty, joinParty, startMatch, sendAction, openGodsEye,
   }
 }

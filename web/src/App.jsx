@@ -30,25 +30,34 @@ export default function App() {
           isHost={arena.isHost}
           error={arena.error}
           onStart={arena.startMatch}
+          onGodsEye={arena.openGodsEye}
         />
       )}
 
       {inGame && (
-        <div className="game">
-          <Board
-            gridSize={arena.match.gridSize}
-            round={arena.lastRound}
-            prevPos={arena.prevPos}
-          />
-          <div className="side">
-            <SidePanel round={arena.lastRound} match={arena.match} />
-            <Controls
+        <>
+          {arena.error && <p className="error">{arena.error}</p>}
+          <div className="game">
+            <Board
+              gridSize={arena.match.gridSize}
               round={arena.lastRound}
-              match={arena.match}
-              onAction={arena.sendAction}
+              prevPos={arena.prevPos}
             />
+            <div className="side">
+              <SidePanel round={arena.lastRound} match={arena.match} />
+              <Controls
+                round={arena.lastRound}
+                match={arena.match}
+                onAction={arena.sendAction}
+              />
+              {arena.isHost && (
+                <button className="btn block" onClick={arena.openGodsEye}>
+                  God's eye (host view)
+                </button>
+              )}
+            </div>
           </div>
-        </div>
+        </>
       )}
 
       {arena.screen === 'end' && <EndScreen scores={arena.scores} name={arena.name} />}

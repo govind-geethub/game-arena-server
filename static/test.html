@@ -39,6 +39,7 @@ function join() {
   const url = proto + "://" + location.host + "/ws?code=" + encodeURIComponent($("code").value) +
               "&name=" + encodeURIComponent($("name").value);
   ws = new WebSocket(url);
+  ws.onopen = () => ws.send(JSON.stringify({ token: "" }));
   ws.onmessage = (e) => log(e.data);
   ws.onclose = () => log("(disconnected)");
 }

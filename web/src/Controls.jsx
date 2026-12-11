@@ -78,7 +78,7 @@ export default function Controls({ round, match, onAction }) {
   }
 
     // keyboard: numpad = directions, 5 / Space = scan, A / S / D = modes
-  useEffect(() => {
+    useEffect(() => {
     function onKey(e) {
       console.log('key pressed:', e.code, e.key) // temporary, delete once it works
       if (e.repeat || e.ctrlKey || e.altKey || e.metaKey) return
