@@ -14,6 +14,8 @@ type Config struct {
 	RoundLen       time.Duration
 	Rounds         int
 	CellsPerPlayer int
+	RedisAddr      string
+	RedisPassword  string
 }
 
 func envString(key, def string) string {
@@ -44,5 +46,7 @@ func LoadConfig() Config {
 		RoundLen:       time.Duration(envInt("ARENA_ROUND_MS", 10000, 50)) * time.Millisecond,
 		Rounds:         envInt("ARENA_ROUNDS", 20, 1),
 		CellsPerPlayer: envInt("ARENA_CELLS_PER_PLAYER", 10, 1),
+		RedisAddr:      envString("ARENA_REDIS_ADDR", "localhost:6379"),
+		RedisPassword:  envString("ARENA_REDIS_PASSWORD", ""),
 	}
 }

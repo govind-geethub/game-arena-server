@@ -16,7 +16,8 @@ func main() {
 	cfg := LoadConfig()
 	CellsPerPlayer = cfg.CellsPerPlayer
 
-	lobby := NewLobby(cfg.RoundLen, cfg.Rounds)
+	store := NewStore(cfg.RedisAddr, cfg.RedisPassword)
+	lobby := NewLobby(cfg.RoundLen, cfg.Rounds, store)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/create", lobby.HandleCreate)

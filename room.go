@@ -143,6 +143,7 @@ type Room struct {
 	maxRounds int
 	createdAt time.Time
 	onDone    func()
+	store     *Store
 
 	mu         sync.Mutex
 	clients    map[string]*Client
@@ -158,12 +159,13 @@ type Room struct {
 	startMsg   StartMsg            // for rejoining and late spectators
 }
 
-func NewRoom(code, hostToken string, roundLen time.Duration, maxRounds int) *Room {
+func NewRoom(code, hostToken string, roundLen time.Duration, maxRounds int, store *Store) *Room {
 	return &Room{
 		code:       code,
 		hostToken:  hostToken,
 		roundLen:   roundLen,
 		maxRounds:  maxRounds,
+		store:      store,
 		createdAt:  time.Now(),
 		clients:    make(map[string]*Client),
 		spectators: make(map[*Client]bool),

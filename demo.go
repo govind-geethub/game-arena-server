@@ -59,7 +59,7 @@ func demo() {
 	fmt.Println("Surge: Al", fb["Al"].Surge, "Sam", fb["Sam"].Surge, "Mia", fb["Mia"].Surge)
 
 	// test 5: a returning token gets the same player back
-	room := NewRoom("TEST01", "hosttoken", time.Second, 5)
+	room := NewRoom("TEST01", "hosttoken", time.Second, 5, nil)
 	c1, tokAl, _ := room.Join("Al", "")
 	room.Join("Sam", "")
 	c2, tokBack, err := room.Join("", tokAl)

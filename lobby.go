@@ -28,14 +28,16 @@ type Lobby struct {
 	fails     map[string]*failRecord // wrong code attempts per IP addr.
 	roundLen  time.Duration
 	maxRounds int
+	store     *Store
 }
 
-func NewLobby(roundLen time.Duration, maxRounds int) *Lobby {
+func NewLobby(roundLen time.Duration, maxRounds int, store *Store) *Lobby {
 	l := &Lobby{
 		rooms:     make(map[string]*Room),
 		fails:     make(map[string]*failRecord),
 		roundLen:  roundLen,
 		maxRounds: maxRounds,
+		store:     store,
 	}
 
 	go l.janitor()
@@ -75,7 +77,7 @@ func (l *Lobby) Create() (string, string, error) {
 	}
 
 	token := hex.EncodeToString(randBytes(16))
-	room := NewRoom(code, token, l.roundLen, l.maxRounds)
+	room := NewRoom(code, token, l.roundLen, l.maxRounds, l.store)
 	room.onDone = func() { l.Remove(code) }
 	l.rooms[code] = room
 	return code, token, nil
