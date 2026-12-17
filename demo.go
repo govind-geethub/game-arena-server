@@ -83,6 +83,19 @@ func demo() {
 	// test 7: suggestions skip names already used in the room
 	var noStore *Store
 	fmt.Println("Suggest:", noStore.SuggestNames("Al", 3, func(n string) bool { return n == "Al1" }))
+
+	// test 8: Elo with equal ratings, 3 players, scores 2 / 1 / 0
+	d := eloDeltas([]float64{1000, 1000, 1000}, []int{2, 1, 0})
+	fmt.Printf("Elo: %.1f %.1f %.1f sum %.1f\n", d[0], d[1], d[2], d[0]+d[1]+d[2])
+
+	// test 9: a favourite (1400) against an underdog (1000)
+	win := eloDeltas([]float64{1400, 1000}, []int{1, 0})
+	lose := eloDeltas([]float64{1400, 1000}, []int{0, 1})
+	fmt.Printf("Elo: favourite wins %+.1f, loses %+.1f\n", win[0], lose[0])
+
+	// test 10: the weekly board rolls over on Monday, UTC
+	fmt.Println("Week:", weekKey(time.Date(2026, 12, 13, 23, 59, 59, 0, time.UTC)),
+		weekKey(time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)))
 }
 
 // bot sends inputs

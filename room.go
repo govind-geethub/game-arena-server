@@ -157,9 +157,10 @@ type Room struct {
 	curRound   int
 	tokens     map[string]string // token -> player name
 	uids       map[string]string
-	lastRound  map[string]RoundMsg // new update per player, for rejoining
-	lastGod    *GodMsg             // newest full picture, for late spectators
-	startMsg   StartMsg            // for rejoining and late spectators
+	lastRound  map[string]RoundMsg     // new update per player, for rejoining
+	lastGod    *GodMsg                 // newest full picture, for late spectators
+	startMsg   StartMsg                // for rejoining and late spectators
+	stats      map[string]*PlayerMatch // per-player counters during the match, by name
 }
 
 func NewRoom(code, hostToken string, roundLen time.Duration, maxRounds int, store *Store) *Room {
@@ -175,6 +176,7 @@ func NewRoom(code, hostToken string, roundLen time.Duration, maxRounds int, stor
 		tokens:     make(map[string]string),
 		uids:       make(map[string]string),
 		lastRound:  make(map[string]RoundMsg),
+		stats:      make(map[string]*PlayerMatch),
 	}
 }
 
@@ -399,6 +401,34 @@ func (r *Room) onRound(round int, fb map[string]*Feedback) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.curRound = round
+
+	// count every player's numbers for this round (the saving happens once, at the end)
+	for id, f := range fb {
+		st := r.stats[id]
+		if st == nil {
+			st = &PlayerMatch{Name: id}
+			r.stats[id] = st
+		}
+		st.Shots += len(f.Shots)
+		for _, shot := range f.Shots {
+			if shot.Hit {
+				st.Hits++
+			}
+		}
+		if len(f.Shots) == 2 { // a double attack always fires two shots
+			st.Doubles++
+		}
+		if f.Died {
+			st.Deaths++
+		}
+		if f.DidScan {
+			st.Scans++
+			if len(f.Scan) > 0 {
+				st.ScanFound++
+			}
+		}
+	}
+
 	for id, c := range r.clients {
 		r.sendRoundLocked(round, id, c, fb[id])
 	}
@@ -422,12 +452,34 @@ func (r *Room) finish() {
 
 	r.finished = true
 	r.broadcastLocked(EndMsg{Type: "end", Scores: scores})
+	results := r.resultsLocked()
 	r.mu.Unlock()
 
+	go r.store.SaveMatch(results) // after the end message, in the background: never delays players
 	if r.onDone != nil {
 		r.onDone()
 	}
 	time.AfterFunc(10*time.Second, r.Shutdown)
+}
+
+// resultsLocked copies each player's final numbers together with their identity hash.
+// It runs under the room lock and returns plain values, so saving can happen after unlocking.
+func (r *Room) resultsLocked() []PlayerMatch {
+	var out []PlayerMatch
+	for hash, name := range r.tokens { // identity hash -> the name that player used
+		p := r.game.Players[name]
+		if p == nil {
+			continue
+		}
+		res := PlayerMatch{Name: name}
+		if st := r.stats[name]; st != nil {
+			res = *st // a copy, not a pointer: later changes can't reach it
+		}
+		res.Hash = hash
+		res.Points = p.Score
+		out = append(out, res)
+	}
+	return out
 }
 
 // idleExpired reports whether a party was never startetd and is too old
