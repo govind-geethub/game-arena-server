@@ -111,9 +111,36 @@ func (l *Lobby) HandleWS(w http.ResponseWriter, r *http.Request) {
 		refuse(ctx, conn, "bad request")
 		return
 	}
-	c, _, err := room.Join(r.URL.Query().Get("name"), hello.Token)
+
+	name := r.URL.Query().Get("name")
+	id := identityFor(hello.Token) // hash it; a first visit gets a fresh token
+
+	// a player already in this room is only refreshing: nothing to claim
+	if !room.Knows(id.Hash) {
+		if !nameRe.MatchString(name) {
+			refuse(ctx, conn, "name must be 1-16 letters, digits or underscores")
+			return
+		}
+		// ask Redis who owns this name (a nil or unreachable store just lets them in)
+		claim := l.store.ClaimName(name, id.Hash)
+		switch claim.Result {
+		case ClaimTaken:
+			refuse(ctx, conn, nameTakenMessage(l.store, room, name))
+			return
+		case ClaimWrongName:
+			refuse(ctx, conn, "this identity is registered as "+claim.Registered+": use that name")
+			return
+		}
+		id.UID = claim.UID
+	}
+
+	c, err := room.Join(name, id)
 	if err != nil {
-		refuse(ctx, conn, err.Error())
+		if errors.Is(err, ErrNameTaken) {
+			refuse(ctx, conn, nameTakenMessage(l.store, room, name))
+		} else {
+			refuse(ctx, conn, err.Error())
+		}
 		return
 	}
 
@@ -135,6 +162,15 @@ func (l *Lobby) HandleWS(w http.ResponseWriter, r *http.Request) {
 			room.Submit(c.ID, a)
 		}
 	}
+}
+
+// nameTakenMessage builds the refusal text, with free alternatives when we can find some.
+func nameTakenMessage(store *Store, room *Room, name string) string {
+	msg := "name already taken"
+	if sug := store.SuggestNames(name, 3, room.NameInUse); len(sug) > 0 {
+		msg += ". Try: " + strings.Join(sug, ", ")
+	}
+	return msg
 }
 
 // sends client's queued msg over connection

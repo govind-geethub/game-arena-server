@@ -58,21 +58,31 @@ func demo() {
 	})
 	fmt.Println("Surge: Al", fb["Al"].Surge, "Sam", fb["Sam"].Surge, "Mia", fb["Mia"].Surge)
 
-	// test 5: a returning token gets the same player back
+	// test 5: a returning identity gets the same player back
 	room := NewRoom("TEST01", "hosttoken", time.Second, 5, nil)
-	c1, tokAl, _ := room.Join("Al", "")
-	room.Join("Sam", "")
-	c2, tokBack, err := room.Join("", tokAl)
+	al := identityFor("") // first visit: a fresh token
+	c1, _ := room.Join("Al", al)
+	room.Join("Sam", identityFor(""))
+	c2, err := room.Join("", identityFor(al.Token)) // Al refreshes: same token, no name
 	closed := false
 	select {
 	case <-c1.done:
 		closed = true
 	default:
 	}
+	fmt.Println("Rejoin: name", c2.ID, "same identity", c2.owner == al.Hash, "old closed", closed, "err", err)
+	_, err = room.Join("al", identityFor("")) // a stranger, same name in other case
+	fmt.Println("Rejoin: same name in other case, new person ->", err)
 
-	fmt.Println("Rejoin: name", c2.ID, "same token", tokBack == tokAl, "old closed", closed, "err", err)
-	_, _, err = room.Join("Al", "")
-	fmt.Println("Rejoin: same name, new person ->", err)
+	// test 6: the hash is long, the uid is short and stable
+	h := hashToken(al.Token)
+	fmt.Println("Identity: hash", len(h), "chars, uid", uidFromHash(h, 0),
+		"same again", uidFromHash(h, 0) == uidFromHash(h, 0),
+		"other attempt differs", uidFromHash(h, 0) != uidFromHash(h, 1))
+
+	// test 7: suggestions skip names already used in the room
+	var noStore *Store
+	fmt.Println("Suggest:", noStore.SuggestNames("Al", 3, func(n string) bool { return n == "Al1" }))
 }
 
 // bot sends inputs

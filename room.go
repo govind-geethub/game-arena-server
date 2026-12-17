@@ -3,11 +3,11 @@ package main
 import (
 	"context"
 	"crypto/subtle"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"regexp"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -22,6 +22,7 @@ var (
 	nameRe       = regexp.MustCompile(`^[A-Za-z0-9_]{1,16}$`)
 	tokenRe      = regexp.MustCompile(`^[0-9a-f]{32}$`)
 	ErrForbidden = errors.New("forbidden")
+	ErrNameTaken = errors.New("name already taken")
 )
 
 // ----- msg sent to Browsers -----
@@ -29,6 +30,7 @@ type WelcomeMsg struct {
 	Type  string `json:"type"`
 	Token string `json:"token"`
 	Name  string `json:"name"`
+	UID   string `json:"uid"`
 }
 
 type LobbyMsg struct {
@@ -113,7 +115,7 @@ type Client struct {
 	send  chan []byte
 	done  chan struct{}
 	once  sync.Once
-	token string // token used to clean up when they leave lobby
+	owner string
 }
 
 func newClient(id string) *Client {
@@ -153,7 +155,8 @@ type Room struct {
 	server     *Server
 	spectators map[*Client]bool
 	curRound   int
-	tokens     map[string]string   // token -> player name
+	tokens     map[string]string // token -> player name
+	uids       map[string]string
 	lastRound  map[string]RoundMsg // new update per player, for rejoining
 	lastGod    *GodMsg             // newest full picture, for late spectators
 	startMsg   StartMsg            // for rejoining and late spectators
@@ -170,6 +173,7 @@ func NewRoom(code, hostToken string, roundLen time.Duration, maxRounds int, stor
 		clients:    make(map[string]*Client),
 		spectators: make(map[*Client]bool),
 		tokens:     make(map[string]string),
+		uids:       make(map[string]string),
 		lastRound:  make(map[string]RoundMsg),
 	}
 }
@@ -194,55 +198,51 @@ func (r *Room) broadcastLocked(msg any) {
 	}
 }
 
-// Join adds a player, or lets a known player come back
-// returns  the client and token browser saves it
-func (r *Room) Join(name, token string) (*Client, string, error) {
+// Join adds a player, or lets a known player (same identity) come back.
+// The name has already been claimed in Redis by the caller (see ws.go).
+func (r *Room) Join(name string, id Identity) (*Client, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	// known token
-	if token != "" {
-		if oldName, known := r.tokens[token]; known {
-			return r.rejoinLocked(oldName, token)
-		}
+	// a known identity means this player was here before (refresh or lost connection)
+	if oldName, known := r.tokens[id.Hash]; known {
+		return r.rejoinLocked(oldName, id)
 	}
 
 	if !nameRe.MatchString(name) {
-		return nil, "", errors.New("name must be 1-16 letters, digits or underscores")
+		return nil, errors.New("name must be 1-16 letters, digits or underscores")
 	}
 	if r.started {
-		return nil, "", errors.New("match already started")
+		return nil, errors.New("match already started")
 	}
 	if len(r.clients) >= MaxPlayers {
-		return nil, "", errors.New("party is full")
+		return nil, errors.New("party is full")
 	}
-	if _, taken := r.clients[name]; taken {
-		return nil, "", errors.New("name already taken")
-	}
-
-	if !tokenRe.MatchString(token) {
-		token = hex.EncodeToString(randBytes(16)) // new or, didn't match give out new one
+	if r.nameInUseLocked(name) { // "Al", "AL" and "al" count as the same name
+		return nil, ErrNameTaken
 	}
 
-	r.tokens[token] = name
+	r.tokens[id.Hash] = name
+	r.uids[id.Hash] = id.UID
+
 	c := newClient(name)
-	c.token = token
+	c.owner = id.Hash
 	r.clients[name] = c
-	c.Send(WelcomeMsg{Type: "welcome", Token: token, Name: name})
+	c.Send(WelcomeMsg{Type: "welcome", Token: id.Token, Name: name, UID: id.UID})
 	r.broadcastLocked(r.lobbyLocked())
-	return c, token, nil
+	return c, nil
 }
 
-// rejoinLocked puts a returning player back on a fresh connection
-func (r *Room) rejoinLocked(name, token string) (*Client, string, error) {
+// rejoinLocked puts a returning player back on a fresh connection.
+func (r *Room) rejoinLocked(name string, id Identity) (*Client, error) {
 	if old := r.clients[name]; old != nil {
-		old.Close() // drop old connection, new one takes over
+		old.Close() // the older connection (for example a second tab) is dropped
 	}
 
 	c := newClient(name)
-	c.token = token
+	c.owner = id.Hash
 	r.clients[name] = c
-	c.Send(WelcomeMsg{Type: "welcome", Token: token, Name: name})
+	c.Send(WelcomeMsg{Type: "welcome", Token: id.Token, Name: name, UID: r.uids[id.Hash]})
 
 	if r.started {
 		c.Send(r.startMsg)
@@ -252,7 +252,31 @@ func (r *Room) rejoinLocked(name, token string) (*Client, string, error) {
 	} else {
 		r.broadcastLocked(r.lobbyLocked())
 	}
-	return c, token, nil
+	return c, nil
+}
+
+// Knows reports whether this identity is already in the room (a refresh).
+func (r *Room) Knows(hash string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	_, ok := r.tokens[hash]
+	return ok
+}
+
+// NameInUse reports whether a name is taken in this room, ignoring upper/lower case.
+func (r *Room) NameInUse(name string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.nameInUseLocked(name)
+}
+
+func (r *Room) nameInUseLocked(name string) bool {
+	for n := range r.clients {
+		if strings.EqualFold(n, name) {
+			return true
+		}
+	}
+	return false
 }
 
 // Leave removes the player from the party
@@ -267,7 +291,8 @@ func (r *Room) Leave(c *Client) {
 	if r.clients[c.ID] == c {
 		delete(r.clients, c.ID)
 		r.broadcastLocked(r.lobbyLocked())
-		delete(r.tokens, c.token)
+		delete(r.tokens, c.owner)
+		delete(r.uids, c.owner)
 	}
 }
 
