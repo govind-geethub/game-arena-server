@@ -96,6 +96,15 @@ func demo() {
 	// test 10: the weekly board rolls over on Monday, UTC
 	fmt.Println("Week:", weekKey(time.Date(2026, 12, 13, 23, 59, 59, 0, time.UTC)),
 		weekKey(time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)))
+
+	// test 11: scan sees enemies up to 2 cells away, as exact offsets
+	g = NewGame(12)
+	place(g, "Al", 5, 5)
+	place(g, "Sam", 6, 5) // 1 away, to the right
+	place(g, "Mia", 3, 6) // 2 away, left and down
+	place(g, "Raj", 9, 9) // far away
+	fb = g.ResolveRound(map[string]Action{"Al": {Type: ActionSkip}})
+	fmt.Println("Scan:", fb["Al"].Scan)
 }
 
 // bot sends inputs

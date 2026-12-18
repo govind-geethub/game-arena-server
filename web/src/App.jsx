@@ -42,6 +42,7 @@ export default function App() {
               gridSize={arena.match.gridSize}
               round={arena.lastRound}
               prevPos={arena.prevPos}
+              scanRadius={arena.match.scanRadius || 2}
             />
             <div className="side">
               <SidePanel round={arena.lastRound} match={arena.match} />

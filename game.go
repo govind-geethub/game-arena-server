@@ -3,12 +3,14 @@ package main
 import (
 	"math"
 	"math/rand"
+	"sort"
 )
 
 const (
 	UnitsPerKill  = 840
 	MaxCharge     = 3
 	NumDirections = 8
+	ScanRadius    = 2
 )
 
 var CellsPerPlayer = 10
@@ -120,14 +122,17 @@ type ShotResult struct {
 	Hit bool
 }
 
+// Offset is where an enemy stands relative to you: DX to the right, DY downwards.
+type Offset struct{ DX, DY int }
+
 // reponse after every round
 type Feedback struct {
 	Shots    []ShotResult // shot results
 	ShotFrom []Direction  // direction from where you were hit
 	Died     bool
 	DidScan  bool
-	Scan     []Direction // directions of adjacent enemies
-	Notice   string      // why the request was refused, if it was
+	Scan     []Offset // exact positions of enemies within ScanRadius (a scan only)
+	Notice   string   // why the request was refused, if it was
 	Surge    bool
 }
 
@@ -192,6 +197,28 @@ func (g *Game) enemiesWithin(id string, x, y, r int) int {
 		}
 	}
 	return n
+}
+
+// scanOffsets lists every enemy within ScanRadius of id, as exact offsets from id.
+// It sorts them so the result is the same every time, because map order is random.
+func (g *Game) scanOffsets(id string) []Offset {
+	p, ok := g.Players[id]
+	if !ok {
+		return nil
+	}
+	var out []Offset
+	for _, q := range g.Players {
+		if q.ID != id && distance(p.X, p.Y, q.X, q.Y) <= ScanRadius {
+			out = append(out, Offset{DX: q.X - p.X, DY: q.Y - p.Y})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].DY != out[j].DY {
+			return out[i].DY < out[j].DY
+		}
+		return out[i].DX < out[j].DX
+	})
+	return out
 }
 
 func (g *Game) adjacentDirs(id string) []Direction {
@@ -397,11 +424,11 @@ func (g *Game) ResolveRound(actions map[string]Action) map[string]*Feedback {
 		}
 	}
 
-	// #Phase 6: skipping scans the neighbours, as they stand now
+	// #Phase 6: a scan looks up to ScanRadius cells around, as everyone stands now
 	for id, a := range effective {
 		if a.Type == ActionSkip && !fb[id].Died {
 			fb[id].DidScan = true
-			fb[id].Scan = g.adjacentDirs(id)
+			fb[id].Scan = g.scanOffsets(id)
 		}
 	}
 	return fb

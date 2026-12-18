@@ -86,7 +86,7 @@ function step(a, m) {
   a.flash *= 0.94
 }
 
-function draw(ctx, grid, cell, m, prev, a, time) {
+function draw(ctx, grid, cell, m, prev, a, time, scanRadius) {
   const size = grid * cell
   const x0 = m.x
   const y0 = m.y
@@ -109,7 +109,7 @@ function draw(ctx, grid, cell, m, prev, a, time) {
   }
 
   // fog: everything hidden except your own cell, and the 3x3 around you after a scan
-  const reach = m.didScan ? 1 : 0
+  const reach = m.didScan ? scanRadius : 0
   ctx.fillStyle = 'rgba(0, 0, 0, 0.94)'
   for (let y = 0; y < grid; y++) {
     for (let x = 0; x < grid; x++) {
@@ -119,10 +119,11 @@ function draw(ctx, grid, cell, m, prev, a, time) {
     }
   }
 
-  // a cool tint over the scanned 3x3
+  // a cool tint over the whole scanned square
   if (m.didScan) {
+    const side = (scanRadius * 2 + 1) * cell
     ctx.fillStyle = rgba(CYAN, 0.1)
-    ctx.fillRect((x0 - 1) * cell, (y0 - 1) * cell, cell * 3, cell * 3)
+    ctx.fillRect((x0 - scanRadius) * cell, (y0 - scanRadius) * cell, side, side)
   }
 
   // glows are added on top of the dark board like light
@@ -161,11 +162,14 @@ function draw(ctx, grid, cell, m, prev, a, time) {
   const outline = mix(mix(GREEN, YELLOW, a.near), RED, a.danger)
   face(ctx, cell, x0, y0, m.died ? RED : GREEN, m.died ? RED : outline, 4 + cell * 0.5 * alert * pulse)
 
-  // enemies revealed by a scan (exact neighbours only)
+  // enemies seen by a scan: exact cells, red when next to you and yellow when two away
   if (m.didScan) {
-    for (const name of m.scan || []) {
-      const d = DIRS[name]
-      if (d && inside(x0 + d[0], y0 + d[1])) face(ctx, cell, x0 + d[0], y0 + d[1], RED, RED, cell * 0.3)
+    for (const e of m.scan || []) {
+      const ex = x0 + e.dx
+      const ey = y0 + e.dy
+      if (!inside(ex, ey)) continue
+      const next = Math.max(Math.abs(e.dx), Math.abs(e.dy)) === 1
+      face(ctx, cell, ex, ey, next ? RED : YELLOW, next ? RED : YELLOW, cell * 0.3)
     }
   }
 
@@ -201,7 +205,7 @@ function draw(ctx, grid, cell, m, prev, a, time) {
   ctx.strokeRect(1.5, 1.5, size - 3, size - 3)
 }
 
-export default function Board({ gridSize, round, prevPos }) {
+export default function Board({ gridSize, round, prevPos, scanRadius = 2 }) {
   const canvasRef = useRef(null)
   const roundRef = useRef(round)
   const prevRef = useRef(prevPos)
@@ -228,13 +232,13 @@ export default function Board({ gridSize, round, prevPos }) {
       const m = roundRef.current
       if (m) {
         step(anim.current, m)
-        draw(ctx, gridSize, cell, m, prevRef.current, anim.current, time)
+        draw(ctx, gridSize, cell, m, prevRef.current, anim.current, time, scanRadius)
       }
       frame = requestAnimationFrame(loop)
     }
     frame = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(frame)
-  }, [gridSize, cell])
+  }, [gridSize, cell, scanRadius])
 
   return (
     <canvas

@@ -10,8 +10,12 @@ function noticeText(m) {
   else if ((m.shots || []).some((s) => s.hit)) msg = 'Hit!'
   else if ((m.shots || []).length > 0) msg = 'Missed.'
   else if (m.didScan) {
-    const n = (m.scan || []).length
-    msg = n === 0 ? 'Scan: nobody next to you.' : 'Scan: ' + n + ' next to you.'
+    const seen = m.scan || []
+    const next = seen.filter((e) => Math.max(Math.abs(e.dx), Math.abs(e.dy)) === 1).length
+    msg =
+      seen.length === 0
+        ? 'Scan: nobody within 2 cells.'
+        : 'Scan: ' + next + ' next to you, ' + (seen.length - next) + ' two away.'
   }
   if (m.surge) msg = (msg ? msg + ' ' : '') + 'Energy surge nearby!'
   return msg

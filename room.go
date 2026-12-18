@@ -25,6 +25,11 @@ var (
 	ErrNameTaken = errors.New("name already taken")
 )
 
+type ScanMsg struct {
+	DX int `json:"dx"`
+	DY int `json:"dy"`
+}
+
 // ----- msg sent to Browsers -----
 type WelcomeMsg struct {
 	Type  string `json:"type"`
@@ -40,11 +45,12 @@ type LobbyMsg struct {
 }
 
 type StartMsg struct {
-	Type     string `json:"type"`
-	GridSize int    `json:"gridSize"`
-	Rounds   int    `json:"rounds"`
-	RoundMs  int    `json:"roundMs"`
-	Players  int    `json:"players"`
+	Type       string `json:"type"`
+	GridSize   int    `json:"gridSize"`
+	Rounds     int    `json:"rounds"`
+	RoundMs    int    `json:"roundMs"`
+	Players    int    `json:"players"`
+	ScanRadius int    `json:"scanRadius"`
 }
 
 type ShotMsg struct {
@@ -69,7 +75,7 @@ type RoundMsg struct {
 	ShotFrom []string  `json:"shotFrom"`
 	Died     bool      `json:"died"`
 	DidScan  bool      `json:"didScan"`
-	Scan     []string  `json:"scan"`
+	Scan     []ScanMsg `json:"scan"`
 	Notice   string    `json:"notice"`
 	Surge    bool      `json:"surge"`
 }
@@ -332,12 +338,20 @@ func (r *Room) sendRoundLocked(round int, id string, c *Client, f *Feedback) {
 		ShotFrom: dirNames(f.ShotFrom),
 		Died:     f.Died,
 		DidScan:  f.DidScan,
-		Scan:     dirNames(f.Scan),
+		Scan:     scanMsgs(f.Scan),
 		Notice:   f.Notice,
 		Surge:    f.Surge,
 	}
 	r.lastRound[id] = msg
 	c.Send(msg)
+}
+
+func scanMsgs(offs []Offset) []ScanMsg {
+	out := make([]ScanMsg, 0, len(offs)) // never nil, so the JSON is [] and not null
+	for _, o := range offs {
+		out = append(out, ScanMsg{DX: o.DX, DY: o.DY})
+	}
+	return out
 }
 
 func dirNames(dirs []Direction) []string {
@@ -374,11 +388,12 @@ func (r *Room) Start(token string) error {
 	r.game, r.server, r.started = game, srv, true
 
 	r.startMsg = StartMsg{
-		Type:     "start",
-		GridSize: game.Size,
-		Rounds:   r.maxRounds,
-		RoundMs:  int(r.roundLen / time.Millisecond),
-		Players:  len(game.Players),
+		Type:       "start",
+		GridSize:   game.Size,
+		Rounds:     r.maxRounds,
+		RoundMs:    int(r.roundLen / time.Millisecond),
+		Players:    len(game.Players),
+		ScanRadius: ScanRadius,
 	}
 	r.broadcastLocked(r.startMsg)
 
