@@ -437,3 +437,145 @@ body {
     transition: none !important;
   }
 }
+
+/* ---------- overview ---------- */
+.overview {
+  max-width: 760px;
+  text-align: left;
+}
+.overview-top {
+  display: flex;
+  justify-content: space-between;
+}
+.section-title {
+  margin: 24px 0 12px;
+  font-size: 1.2rem;
+}
+.tabs {
+  display: inline-flex;
+  gap: 6px;
+  margin-bottom: 14px;
+  padding: 4px;
+  background: #080a10;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.tab {
+  padding: 8px 16px;
+  font: inherit;
+  font-weight: 700;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+.tab.active {
+  color: #04150d;
+  background: var(--green);
+}
+.lb-head,
+.lb-row {
+  display: grid;
+  grid-template-columns: 2.5rem 1fr 5rem 3.5rem 4rem;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 14px;
+}
+.lb-head {
+  color: var(--muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.lb-row {
+  width: 100%;
+  margin-bottom: 8px;
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+  background: #080a10;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  cursor: pointer;
+  transition: border-color 0.2s, transform 0.15s;
+}
+.lb-row:hover:not(:disabled) {
+  border-color: var(--green);
+  transform: translateY(-1px);
+}
+.lb-rank {
+  font-weight: 800;
+  color: var(--muted);
+}
+.lb-row.r1 {
+  border-color: var(--yellow);
+}
+.lb-row.r1 .lb-rank {
+  color: var(--yellow);
+}
+.lb-row.r2 .lb-rank {
+  color: #c9d1e0;
+}
+.lb-row.r3 .lb-rank {
+  color: #e0975a;
+}
+.lb-name small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.lb-num {
+  text-align: right;
+  font-weight: 700;
+}
+.lookup {
+  display: flex;
+  gap: 10px;
+}
+.lookup .input {
+  flex: 1;
+}
+.player-head {
+  margin: 8px 0 14px;
+}
+.player-name {
+  font-size: 1.6rem;
+  font-weight: 800;
+  color: var(--green);
+}
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+.stat {
+  padding: 14px;
+  background: #080a10;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.stat b {
+  display: block;
+  font-size: 1.5rem;
+}
+.stat span {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.stat small {
+  display: block;
+  margin-top: 4px;
+  color: var(--cyan);
+  font-size: 0.75rem;
+}
+@media (max-width: 560px) {
+  .lb-head,
+  .lb-row {
+    grid-template-columns: 2rem 1fr 4.5rem 3rem;
+  }
+  .lb-kills {
+    display: none;
+  }
+}

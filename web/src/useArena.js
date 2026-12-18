@@ -1,10 +1,12 @@
 import { useState, useRef, useEffect } from 'react'
+import { recallIdentity, rememberIdentity } from './identityStore'
 
 const NAME_RE = /^[A-Za-z0-9_]{1,16}$/
 const SESSION_KEY = 'arena.session'
 // where the God's eye page lives: the Go server (port 8080) while developing
 const GOD_ORIGIN = import.meta.env.DEV ? 'http://localhost:8080' : ''
 
+// the session is only "where was I": party code, name. It is per tab, so a refresh rejoins.
 function loadSession() {
   try {
     return JSON.parse(sessionStorage.getItem(SESSION_KEY))
@@ -32,6 +34,7 @@ function clearSession() {
 export function useArena() {
   const [screen, setScreen] = useState('join') // join | lobby | game | end
   const [name, setName] = useState('')
+  const [uid, setUid] = useState('') // your public UID, sent by the server in "welcome"
   const [code, setCode] = useState('')
   const [players, setPlayers] = useState([])
   const [isHost, setIsHost] = useState(false)
@@ -44,7 +47,7 @@ export function useArena() {
   const wsRef = useRef(null)
   const sessionRef = useRef(null) // what we keep in sessionStorage
   const hostTokenRef = useRef('') // host token, only the host has one
-  const playerTokenRef = useRef('') // this player's own token, issued by the server
+  const playerTokenRef = useRef('') // this player's own token
   const endedRef = useRef(false)
   const lastRef = useRef(null) // newest round message, kept to find the previous position
 
@@ -58,7 +61,10 @@ export function useArena() {
       case 'welcome':
         playerTokenRef.current = m.token
         setName(m.name)
+        setUid(m.uid || '')
         updateSession({ token: m.token, name: m.name })
+        // remember this identity in the browser for good (one entry per name)
+        rememberIdentity(m.name, { token: m.token, uid: m.uid || '' })
         break
       case 'lobby':
         setCode(m.code)
@@ -87,15 +93,22 @@ export function useArena() {
         break
       case 'error':
         clearSession() // the server refused us, so the saved session is no good
-        setError(m.message)
+        setError(m.message) // the identity in localStorage is NOT touched by a refusal
         break
     }
   }
 
-  function connect(codeToJoin, nameToUse) {
+  // tokenHint: a token from this tab's session, used only if localStorage has none for this name
+  function connect(codeToJoin, nameToUse, tokenHint = '') {
     setError('')
     setName(nameToUse)
     endedRef.current = false
+
+    // a token this browser already holds for this name wins: that is how you stay yourself
+    // across tabs and days. "a || b" gives a when it is non-empty, otherwise b.
+    const saved = recallIdentity(nameToUse)
+    playerTokenRef.current = (saved && saved.token) || tokenHint
+
     updateSession({
       code: codeToJoin,
       name: nameToUse,
@@ -134,10 +147,9 @@ export function useArena() {
   useEffect(() => {
     const s = loadSession()
     if (s && s.code) {
-      playerTokenRef.current = s.token || ''
       hostTokenRef.current = s.hostToken || ''
       setIsHost(Boolean(s.hostToken))
-      connect(s.code, s.name || '')
+      connect(s.code, s.name || '', s.token || '')
     }
     return () => {
       const ws = wsRef.current
@@ -206,7 +218,7 @@ export function useArena() {
   }
 
   return {
-    screen, name, code, players, isHost, error, match, lastRound, prevPos, scores,
+    screen, name, uid, code, players, isHost, error, match, lastRound, prevPos, scores,
     createParty, joinParty, startMatch, sendAction, openGodsEye,
   }
 }

@@ -7,8 +7,10 @@ export default defineConfig({
     proxy: {
       '/create': 'http://localhost:8080',
       '/start': 'http://localhost:8080',
-      '/ws': {target: 'ws://localhost:8080', ws: true},
-      '/spectate': {target: 'ws://localhost:8080', ws: true},
+      '/leaderboard': 'http://localhost:8080',
+      '/player': 'http://localhost:8080',
+      '/ws': { target: 'ws://localhost:8080', ws: true },
+      '/spectate': { target: 'ws://localhost:8080', ws: true },
     },
   },
-})
+}) 

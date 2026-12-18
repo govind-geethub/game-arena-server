@@ -1,32 +1,41 @@
+import { useState } from 'react'
 import { useArena } from './useArena'
 import JoinScreen from './JoinScreen'
 import LobbyScreen from './LobbyScreen'
 import Board from './Board'
 import SidePanel from './SidePanel'
-import EndScreen from './EndScreen'
 import Controls from './Controls'
+import EndScreen from './EndScreen'
+import Overview from './Overview'
 
 export default function App() {
   const arena = useArena()
-  const inGame = arena.screen === 'game' && arena.match
+  const [showOverview, setShowOverview] = useState(false)
+
+  // the overview replaces whichever screen opened it (join or end)
+  const page = showOverview ? 'overview' : arena.screen
+  const inGame = page === 'game' && arena.match
+  const openOverview = () => setShowOverview(true)
 
   return (
     <div className="app">
       <h1 className={'logo' + (inGame ? ' small' : '')}>Arena</h1>
 
-      {arena.screen === 'join' && (
+      {page === 'join' && (
         <JoinScreen
           error={arena.error}
           onCreate={arena.createParty}
           onJoin={arena.joinParty}
+          onOverview={openOverview}
         />
       )}
 
-      {arena.screen === 'lobby' && (
+      {page === 'lobby' && (
         <LobbyScreen
           code={arena.code}
           players={arena.players}
           name={arena.name}
+          uid={arena.uid}
           isHost={arena.isHost}
           error={arena.error}
           onStart={arena.startMatch}
@@ -61,7 +70,11 @@ export default function App() {
         </>
       )}
 
-      {arena.screen === 'end' && <EndScreen scores={arena.scores} name={arena.name} />}
+      {page === 'end' && (
+        <EndScreen scores={arena.scores} name={arena.name} onOverview={openOverview} />
+      )}
+
+      {page === 'overview' && <Overview onBack={() => setShowOverview(false)} />}
     </div>
   )
 }

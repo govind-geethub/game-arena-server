@@ -1,36 +1,44 @@
 import { useState } from 'react'
 
-export default function JoinScreen({ error, onCreate, onJoin }) {
+export default function JoinScreen({ error, onCreate, onJoin, onOverview }) {
   const [name, setName] = useState('')
   const [code, setCode] = useState('')
 
   return (
-    <div>
-      <h1>Arena</h1>
-
-      <div style={{ marginBottom: 8 }}>
+    <div className="card">
+      <div className="stack">
         <input
+          className="input"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="Your name (letters, digits, _)"
+          placeholder="Your name"
           maxLength={16}
         />
-      </div>
 
-      <div style={{ marginBottom: 8 }}>
-        <button onClick={() => onCreate(name)}>Create party</button>
-        <span> or </span>
+        <button className="btn primary block" onClick={() => onCreate(name)}>
+          Create party
+        </button>
+
+        <div className="divider">or join one</div>
+
         <input
+          className="input code"
           value={code}
           onChange={(e) => setCode(e.target.value.toUpperCase())}
-          placeholder="Party code"
+          placeholder="PARTY CODE"
           maxLength={6}
-          style={{ width: 130 }}
         />
-        <button onClick={() => onJoin(name, code)}>Join party</button>
+
+        <button className="btn block" onClick={() => onJoin(name, code)}>
+          Join party
+        </button>
       </div>
 
-      <p style={{ color: 'crimson', minHeight: '1.2em' }}>{error}</p>
+      <p className="error">{error}</p>
+
+      <button className="btn block" onClick={onOverview}>
+        Leaderboard and stats
+      </button>
     </div>
   )
 }

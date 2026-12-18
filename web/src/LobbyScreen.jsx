@@ -1,4 +1,4 @@
-export default function LobbyScreen({ code, players, name, isHost, error, onStart, onGodsEye }) {
+export default function LobbyScreen({ code, players, name, uid, isHost, error, onStart, onGodsEye }) {
   return (
     <div className="card">
       <div className="code-label">Party code</div>
@@ -13,6 +13,12 @@ export default function LobbyScreen({ code, players, name, isHost, error, onStar
           </span>
         ))}
       </div>
+
+      {uid && (
+        <p className="muted small">
+          Your UID: <b>{uid}</b>. Share it so others can look up your stats.
+        </p>
+      )}
 
       <div className="stack">
         {isHost ? (
