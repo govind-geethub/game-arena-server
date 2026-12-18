@@ -25,6 +25,8 @@ func main() {
 	mux.HandleFunc("/start", lobby.HandleStart)
 	mux.HandleFunc("/spectate", lobby.HandleSpectate)
 	mux.Handle("/", http.FileServer(http.Dir("static")))
+	mux.HandleFunc("/leaderboard", lobby.HandleLeaderboard)
+	mux.HandleFunc("/player", lobby.HandlePlayer)
 
 	srv := &http.Server{
 		Addr:              cfg.Addr,
