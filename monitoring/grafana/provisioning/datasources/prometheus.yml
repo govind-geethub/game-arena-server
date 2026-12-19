@@ -1,0 +1,8 @@
+# tells Grafana where its data comes from, so you don't set it up by hand
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090    # containers in one Compose file reach each other by service name
+    isDefault: true

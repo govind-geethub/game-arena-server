@@ -16,6 +16,7 @@ type Config struct {
 	CellsPerPlayer int
 	RedisAddr      string
 	RedisPassword  string
+	AdminAddr      string
 }
 
 func envString(key, def string) string {
@@ -48,5 +49,6 @@ func LoadConfig() Config {
 		CellsPerPlayer: envInt("ARENA_CELLS_PER_PLAYER", 10, 1),
 		RedisAddr:      envString("ARENA_REDIS_ADDR", "localhost:6379"),
 		RedisPassword:  envString("ARENA_REDIS_PASSWORD", ""),
+		AdminAddr:      envString("ARENA_ADMIN_ADDRE", ":2112"),
 	}
 }

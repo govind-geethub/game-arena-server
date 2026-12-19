@@ -144,6 +144,8 @@ func (l *Lobby) HandleWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	metricPlayers.Inc()       // one more live connection
+	defer metricPlayers.Dec() // and one fewer when this handler returns
 	defer room.Leave(c)
 	go writeLoop(ctx, cancel, conn, c)
 

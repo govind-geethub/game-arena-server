@@ -1,0 +1,10 @@
+# how often Prometheus visits the /metrics page
+global:
+  scrape_interval: 5s
+
+scrape_configs:
+  # a "job" is a group of targets to scrape. Ours is the Arena server's admin port.
+  - job_name: arena
+    static_configs:
+      # inside a container, localhost is the container itself, so we use Docker's name for your PC
+      - targets: ['host.docker.internal:2112']

@@ -138,6 +138,7 @@ func (c *Client) Send(msg any) {
 	select {
 	case c.send <- b:
 	default:
+		metricDropped.Inc() // client's buffer is full: msg lost
 	}
 }
 
@@ -386,6 +387,7 @@ func (r *Room) Start(token string) error {
 	srv := NewServer(game, r.roundLen)
 	srv.OnRound = r.onRound
 	r.game, r.server, r.started = game, srv, true
+	metricMatchesStarted.Inc()
 
 	r.startMsg = StartMsg{
 		Type:       "start",
@@ -452,6 +454,7 @@ func (r *Room) onRound(round int, fb map[string]*Feedback) {
 
 // finish gives out the final scores, highest first, then cleans up
 func (r *Room) finish() {
+	metricMatchesFinished.Inc()
 	r.mu.Lock()
 	scores := make([]ScoreMsg, 0, len(r.game.Players))
 	for id, p := range r.game.Players {

@@ -65,6 +65,7 @@ type Claim struct {
 
 // logs when Redis is down, and "unavailable" reports
 func (s *Store) down(what string, err error) Claim {
+	metricRedisFailures.Inc()
 	log.Printf("Redis: %s failed: %v (continuing wthout it)", what, err)
 	return Claim{Result: ClaimUnavailable}
 }

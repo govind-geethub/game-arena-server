@@ -60,9 +60,15 @@ func (s *Server) Run(ctx context.Context, MaxRounds int) {
 			return
 		case <-ticker.C:
 			s.round++
+
+			start := time.Now()
 			fb := s.game.ResolveRound(s.drain())
+			metricResolveSeconds.Observe(time.Since(start).Seconds()) // how long the rules took
+
 			if s.OnRound != nil {
+				start = time.Now()
 				s.OnRound(s.round, fb)
+				metricBroadcastSeconds.Observe(time.Since(start).Seconds()) // how long sending took
 			}
 		}
 	}

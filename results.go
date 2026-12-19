@@ -169,9 +169,11 @@ func (s *Store) SaveMatch(players []PlayerMatch) {
 		}
 		if !errors.Is(err, redis.TxFailedErr) {
 			log.Printf("redis: saving the match failed: %v (this match is not recorded)", err)
+			metricRedisFailures.Inc()
 			return
 		}
 		// TxFailedErr = another write touched a watched record: go round again
 	}
 	log.Printf("redis: saving the match gave up after 5 conflicting updates (this match is not recorded)")
+	metricRedisFailures.Inc()
 }

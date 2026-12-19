@@ -1,0 +1,24 @@
+services:
+  prometheus:
+    image: prom/prometheus:latest
+    ports:
+      - "9090:9090"                       # the Prometheus web page
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro   # our settings, read-only
+      - prometheus-data:/prometheus       # keeps the numbers when the container restarts
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # makes that name work on Linux too
+
+  grafana:
+    image: grafana/grafana:latest
+    ports:
+      - "3000:3000"                       # the Grafana web page
+    volumes:
+      - grafana-data:/var/lib/grafana     # keeps dashboards and settings
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro   # connects Prometheus automatically
+    depends_on:
+      - prometheus
+
+volumes:
+  prometheus-data:
+  grafana-data:

@@ -40,6 +40,13 @@ func NewLobby(roundLen time.Duration, maxRounds int, store *Store) *Lobby {
 		store:     store,
 	}
 
+	// publish the room count, read fresh at every scrape
+	registerRoomsGauge(func() int {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		return len(l.rooms)
+	})
+
 	go l.janitor()
 	return l
 }
