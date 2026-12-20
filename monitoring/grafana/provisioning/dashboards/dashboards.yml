@@ -1,0 +1,8 @@
+# tells Grafana to load every dashboard file in /etc/grafana/dashboards when it starts
+apiVersion: 1
+providers:
+  - name: arena
+    type: file
+    allowUiUpdates: true
+    options:
+      path: /etc/grafana/dashboards

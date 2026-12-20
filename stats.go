@@ -10,7 +10,8 @@ import (
 
 // roundBuckets: timing ranges for histograms
 var roundBuckets = []float64{
-	0.00001, 0.00005, 0.0001, 0.0005, 0.001, 0.005, 0.01, 0.05, 0.1, 0.5,
+	0.000001, 0.000002, 0.000005, 0.00001, 0.00005, 0.0001, 0.0005,
+	0.001, 0.005, 0.01, 0.05, 0.1, 0.5,
 }
 
 var (
@@ -41,8 +42,9 @@ var (
 
 	// Histograms: record graphs
 	metricResolveSeconds = promauto.NewHistogram(prometheus.HistogramOpts{
-		Name: "arena_round_resolve_seconds",
-		Help: "Time ResolveRound takes (Game rules only)",
+		Name:    "arena_round_resolve_seconds",
+		Help:    "Time ResolveRound takes (Game rules only)",
+		Buckets: roundBuckets,
 	})
 	metricBroadcastSeconds = promauto.NewHistogram(prometheus.HistogramOpts{
 		Name:    "arena_round_broadcast_seconds",

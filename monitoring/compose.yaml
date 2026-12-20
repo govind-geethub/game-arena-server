@@ -16,6 +16,7 @@ services:
     volumes:
       - grafana-data:/var/lib/grafana     # keeps dashboards and settings
       - ./grafana/provisioning:/etc/grafana/provisioning:ro   # connects Prometheus automatically
+      - ./grafana/dashboards:/etc/grafana/dashboards:ro
     depends_on:
       - prometheus
 
