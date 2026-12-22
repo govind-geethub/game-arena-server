@@ -16,6 +16,7 @@ const (
 	MaxPlayers    = 8
 	idleTimeout   = 30 * time.Minute
 	maxSpectators = 4
+	emptyTimeout  = 2 * time.Minute
 )
 
 var (
@@ -146,13 +147,14 @@ func (c *Client) Close() { c.once.Do(func() { close(c.done) }) }
 
 // ---- room ----
 type Room struct {
-	code      string
-	hostToken string
-	roundLen  time.Duration
-	maxRounds int
-	createdAt time.Time
-	onDone    func()
-	store     *Store
+	code       string
+	hostToken  string
+	roundLen   time.Duration
+	maxRounds  int
+	createdAt  time.Time
+	emptySince time.Time
+	onDone     func()
+	store      *Store
 
 	mu         sync.Mutex
 	clients    map[string]*Client
@@ -178,6 +180,7 @@ func NewRoom(code, hostToken string, roundLen time.Duration, maxRounds int, stor
 		maxRounds:  maxRounds,
 		store:      store,
 		createdAt:  time.Now(),
+		emptySince: time.Now(),
 		clients:    make(map[string]*Client),
 		spectators: make(map[*Client]bool),
 		tokens:     make(map[string]string),
@@ -302,6 +305,10 @@ func (r *Room) Leave(c *Client) {
 		r.broadcastLocked(r.lobbyLocked())
 		delete(r.tokens, c.owner)
 		delete(r.uids, c.owner)
+
+		if len(r.clients) == 0 {
+			r.emptySince = time.Now() // last player left start the countdown
+		}
 	}
 }
 
@@ -500,11 +507,19 @@ func (r *Room) resultsLocked() []PlayerMatch {
 	return out
 }
 
-// idleExpired reports whether a party was never startetd and is too old
+// idleExpired reports whether an unstarted party should be removed:
+// it is too old, or it has been empty for a while.
 func (r *Room) idleExpired(now time.Time) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return !r.started && now.Sub(r.createdAt) > idleTimeout
+	if r.started {
+		return false
+	}
+	if now.Sub(r.createdAt) > idleTimeout {
+		return true
+	}
+	// the grace period also covers the short gap between creating a party and its host connecting
+	return len(r.clients) == 0 && now.Sub(r.emptySince) > emptyTimeout
 }
 
 func (r *Room) Shutdown() {
