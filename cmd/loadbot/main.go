@@ -10,9 +10,11 @@ import (
 	"math/rand"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -26,6 +28,7 @@ var dirs = []string{"Up", "Down", "Left", "Right", "Up-Left", "Up-Right", "Down-
 type startMsg struct {
 	Rounds  int `json:"rounds"`
 	Players int `json:"players"`
+	RoundMs int `json:"roundMs"` // how often the server sends a round
 }
 type roundMsg struct {
 	Round  int `json:"round"`
@@ -42,6 +45,7 @@ type botResult struct {
 	messages int // messages received
 	finished bool
 	err      error
+	late     []time.Duration // for each round: how much later than scheduled it arrived
 }
 
 // pickAction chooses a random action, as JSON the server understands.
@@ -94,6 +98,8 @@ func runBot(ctx context.Context, addr, code, name string, ready chan<- error) (r
 	}
 
 	players := 0
+	var roundEvery time.Duration // the schedule the server promised
+	var last time.Time           // when the previous round message arrived
 	for {
 		_, data, err := conn.Read(ctx)
 		if err != nil {
@@ -119,12 +125,21 @@ func runBot(ctx context.Context, addr, code, name string, ready chan<- error) (r
 			var m startMsg
 			json.Unmarshal(data, &m)
 			players = m.Players
+			roundEvery = time.Duration(m.RoundMs) * time.Millisecond
 		case "round":
 			var m roundMsg
 			if json.Unmarshal(data, &m) != nil {
 				continue
 			}
 			res.rounds = m.Round
+
+			// lateness: the gap since the previous round message, minus the scheduled gap
+			now := time.Now()
+			if !last.IsZero() && roundEvery > 0 {
+				res.late = append(res.late, now.Sub(last)-roundEvery)
+			}
+			last = now
+
 			// one reply per round: the server uses the last action it got before the round ended
 			if err := conn.Write(ctx, websocket.MessageText, pickAction(m.Charge, players)); err != nil {
 				res.err = fmt.Errorf("write: %w", err)
@@ -234,40 +249,157 @@ func runRoom(ctx context.Context, addr string, players int, prefix string) (rr r
 	return rr
 }
 
+// roomOK says whether a room ran cleanly: it started and every bot saw the end.
+func roomOK(rr roomResult) bool {
+	if rr.err != nil || !rr.started || len(rr.bots) == 0 {
+		return false
+	}
+	for _, b := range rr.bots {
+		if !b.finished {
+			return false
+		}
+	}
+	return true
+}
+
+// percentile reads the value at position p (0 to 1) of an already sorted list.
+func percentile(sorted []time.Duration, p float64) time.Duration {
+	if len(sorted) == 0 {
+		return 0
+	}
+	return sorted[int(float64(len(sorted)-1)*p)]
+}
+
+func fmtMs(d time.Duration) string {
+	return fmt.Sprintf("%.1fms", float64(d)/float64(time.Millisecond))
+}
+
+// printReasons lists the most common problems, so one broken thing is not repeated 400 times.
+func printReasons(reasons map[string]int) {
+	if len(reasons) == 0 {
+		return
+	}
+	type entry struct {
+		msg string
+		n   int
+	}
+	list := make([]entry, 0, len(reasons))
+	for m, n := range reasons {
+		list = append(list, entry{m, n})
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].n > list[j].n })
+	fmt.Println("problems:")
+	for i, e := range list {
+		if i == 5 {
+			break
+		}
+		fmt.Printf("  %4d x %s\n", e.n, e.msg)
+	}
+}
+
 func main() {
 	addr := flag.String("addr", "localhost:8080", "server address")
-	players := flag.Int("players", 3, "bots in the room (2 to 8)")
-	timeout := flag.Duration("timeout", 5*time.Minute, "give up after this long")
+	rooms := flag.Int("rooms", 1, "rooms to run at the same time (1 to 99)")
+	players := flag.Int("players", 3, "bots per room (2 to 8)")
+	ramp := flag.Duration("ramp", 300*time.Millisecond, "pause between starting one room and the next")
+	timeout := flag.Duration("timeout", 10*time.Minute, "give up after this long")
 	flag.Parse()
 
 	if *players < 2 || *players > 8 {
 		fmt.Println("players must be from 2 to 8")
 		return
 	}
+	if *rooms < 1 || *rooms > 99 {
+		fmt.Println("rooms must be from 1 to 99")
+		return
+	}
 
 	// names must be unique per run, because the server remembers who owns each name
-	prefix := fmt.Sprintf("b%04x", rand.Intn(1<<16))
+	runID := fmt.Sprintf("%04x", rand.Intn(1<<16))
 
 	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
 	defer cancel()
 
+	// counters that many goroutines update at the same time
+	var launched, done, failed atomic.Int64
+	results := make([]roomResult, *rooms)
 	began := time.Now()
-	rr := runRoom(ctx, *addr, *players, prefix)
+
+	// a line of progress every 2 seconds, so you can watch the dashboard while it runs
+	stop := make(chan struct{})
+	go func() {
+		t := time.NewTicker(2 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-t.C:
+				fmt.Printf("[%3.0fs] rooms launched %d, finished %d, failed %d\n",
+					time.Since(began).Seconds(), launched.Load(), done.Load(), failed.Load())
+			case <-stop:
+				return
+			}
+		}
+	}()
+
+	// start the rooms one by one, "ramp" apart; each room runs in its own goroutine
+	var wg sync.WaitGroup
+	for i := 0; i < *rooms && ctx.Err() == nil; i++ {
+		wg.Add(1)
+		launched.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			results[i] = runRoom(ctx, *addr, *players, fmt.Sprintf("b%s%02d", runID, i))
+			if roomOK(results[i]) {
+				done.Add(1)
+			} else {
+				failed.Add(1)
+			}
+		}(i)
+
+		if i < *rooms-1 {
+			select {
+			case <-time.After(*ramp):
+			case <-ctx.Done():
+			}
+		}
+	}
+	wg.Wait()
+	close(stop)
 	elapsed := time.Since(began)
 
-	fmt.Println("party:", rr.code, " started:", rr.started)
-	done := 0
-	for _, b := range rr.bots {
-		status := "finished"
-		if b.finished {
-			done++
-		} else {
-			status = fmt.Sprint("FAILED: ", b.err)
+	// add everything up
+	var (
+		totalBots, finishedBots, msgs int
+		late                          []time.Duration
+		reasons                       = map[string]int{}
+	)
+	n := int(launched.Load()) // rooms are launched in order, so results[:n] are the real ones
+	for _, rr := range results[:n] {
+		if rr.err != nil {
+			reasons[rr.err.Error()]++
 		}
-		fmt.Printf("  %-8s rounds seen %3d  messages %4d  %s\n", b.name, b.rounds, b.messages, status)
+		for _, b := range rr.bots {
+			totalBots++
+			msgs += b.messages
+			late = append(late, b.late...)
+			if b.finished {
+				finishedBots++
+			} else if b.err != nil {
+				reasons[b.err.Error()]++
+			}
+		}
 	}
-	if rr.err != nil {
-		fmt.Println("room error:", rr.err)
+	sort.Slice(late, func(i, j int) bool { return late[i] < late[j] })
+
+	fmt.Println()
+	fmt.Println("=== summary ===")
+	fmt.Printf("rooms:    %d launched, %d finished cleanly, %d failed\n", n, done.Load(), failed.Load())
+	fmt.Printf("bots:     %d finished of %d\n", finishedBots, totalBots)
+	fmt.Printf("time:     %v (a new room every %v)\n", elapsed.Round(time.Millisecond), *ramp)
+	fmt.Printf("messages: %d received (%.0f per second)\n", msgs, float64(msgs)/elapsed.Seconds())
+	if len(late) > 0 {
+		fmt.Printf("round lateness (%d samples): p50 %s  p99 %s  max %s\n", len(late),
+			fmtMs(percentile(late, 0.50)), fmtMs(percentile(late, 0.99)), fmtMs(late[len(late)-1]))
 	}
-	fmt.Printf("%d of %d bots finished in %v\n", done, *players, elapsed.Round(time.Millisecond))
+	printReasons(reasons)
 }
