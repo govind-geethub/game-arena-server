@@ -131,6 +131,12 @@ func newClient(id string) *Client {
 
 // Send never blocks, if client is too slow its msg is skipped
 func (c *Client) Send(msg any) {
+
+	select {
+	case <-c.done:
+		return // connection is closed: nobody to send to, so don't build or count the msg
+	default:
+	}
 	b, err := json.Marshal(msg)
 	if err != nil {
 		return
