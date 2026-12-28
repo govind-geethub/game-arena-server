@@ -13,10 +13,9 @@ import (
 )
 
 const (
-	MaxPlayers    = 8
-	idleTimeout   = 30 * time.Minute
-	maxSpectators = 4
-	emptyTimeout  = 2 * time.Minute
+	MaxPlayers   = 8
+	idleTimeout  = 30 * time.Minute
+	emptyTimeout = 2 * time.Minute
 )
 
 var (
@@ -96,25 +95,6 @@ type ErrorMsg struct {
 	Message string `json:"message"`
 }
 
-type GodPlayer struct {
-	Name    string    `json:"name"`
-	X       int       `json:"x"`
-	Y       int       `json:"y"`
-	Charge  int       `json:"charge"`
-	Score   float64   `json:"score"`
-	Died    bool      `json:"died"`
-	DidScan bool      `json:"didScan"`
-	Shots   []ShotMsg `json:"shots"`
-}
-
-type GodMsg struct {
-	Type     string      `json:"type"`
-	Round    int         `json:"round"`
-	GridSize int         `json:"gridSize"`
-	Rounds   int         `json:"rounds"`
-	Players  []GodPlayer `json:"players"`
-}
-
 // ---- client ----
 
 type Client struct {
@@ -162,20 +142,18 @@ type Room struct {
 	onDone     func()
 	store      *Store
 
-	mu         sync.Mutex
-	clients    map[string]*Client
-	started    bool
-	finished   bool
-	game       *Game
-	server     *Server
-	spectators map[*Client]bool
-	curRound   int
-	tokens     map[string]string // token -> player name
-	uids       map[string]string
-	lastRound  map[string]RoundMsg     // new update per player, for rejoining
-	lastGod    *GodMsg                 // newest full picture, for late spectators
-	startMsg   StartMsg                // for rejoining and late spectators
-	stats      map[string]*PlayerMatch // per-player counters during the match, by name
+	mu        sync.Mutex
+	clients   map[string]*Client
+	started   bool
+	finished  bool
+	game      *Game
+	server    *Server
+	curRound  int
+	tokens    map[string]string // token -> player name
+	uids      map[string]string
+	lastRound map[string]RoundMsg     // new update per player, for rejoining
+	startMsg  StartMsg                // for rejoining and late spectators
+	stats     map[string]*PlayerMatch // per-player counters during the match, by name
 }
 
 func NewRoom(code, hostToken string, roundLen time.Duration, maxRounds int, store *Store) *Room {
@@ -188,7 +166,6 @@ func NewRoom(code, hostToken string, roundLen time.Duration, maxRounds int, stor
 		createdAt:  time.Now(),
 		emptySince: time.Now(),
 		clients:    make(map[string]*Client),
-		spectators: make(map[*Client]bool),
 		tokens:     make(map[string]string),
 		uids:       make(map[string]string),
 		lastRound:  make(map[string]RoundMsg),
@@ -208,10 +185,6 @@ func (r *Room) lobbyLocked() LobbyMsg {
 
 func (r *Room) broadcastLocked(msg any) {
 	for _, c := range r.clients {
-		c.Send(msg)
-	}
-
-	for c := range r.spectators {
 		c.Send(msg)
 	}
 }
@@ -416,7 +389,6 @@ func (r *Room) Start(token string) error {
 	for id, c := range r.clients {
 		r.sendRoundLocked(0, id, c, nil)
 	}
-	r.sendGodLocked(0, nil)
 	r.mu.Unlock()
 
 	go func() {
@@ -462,7 +434,6 @@ func (r *Room) onRound(round int, fb map[string]*Feedback) {
 	for id, c := range r.clients {
 		r.sendRoundLocked(round, id, c, fb[id])
 	}
-	r.sendGodLocked(round, fb)
 }
 
 // finish gives out the final scores, highest first, then cleans up
@@ -534,77 +505,4 @@ func (r *Room) Shutdown() {
 	for _, c := range r.clients {
 		c.Close()
 	}
-	for c := range r.spectators {
-		c.Close()
-	}
-}
-
-//-------- God's Eye --------
-
-// every player position
-// only to spectators
-func (r *Room) godSnapshotLocked(round int, fb map[string]*Feedback) GodMsg {
-	msg := GodMsg{Type: "god", Round: round, GridSize: r.game.Size, Rounds: r.maxRounds}
-	names := make([]string, 0, len(r.game.Players))
-	for id := range r.game.Players {
-		names = append(names, id)
-	}
-	sort.Strings(names)
-	for _, id := range names {
-		p := r.game.Players[id]
-		gp := GodPlayer{
-			Name: id, X: p.X, Y: p.Y, Charge: p.Charge,
-			Score: float64(p.Score) / UnitsPerKill,
-			Shots: []ShotMsg{},
-		}
-
-		if f := fb[id]; f != nil {
-			gp.Died, gp.DidScan = f.Died, f.DidScan
-			for _, s := range f.Shots {
-				gp.Shots = append(gp.Shots, ShotMsg{Dir: s.Dir.String(), Hit: s.Hit})
-			}
-		}
-		msg.Players = append(msg.Players, gp)
-	}
-	return msg
-}
-
-func (r *Room) sendGodLocked(round int, fb map[string]*Feedback) {
-	snap := r.godSnapshotLocked(round, fb)
-	r.lastGod = &snap
-	for c := range r.spectators {
-		c.Send(snap)
-	}
-}
-
-// Spectate adds a read-only viewer
-func (r *Room) Spectate(token string) (*Client, error) {
-	if subtle.ConstantTimeCompare([]byte(token), []byte(r.hostToken)) != 1 {
-		return nil, ErrForbidden
-	}
-
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	if len(r.spectators) >= maxSpectators {
-		return nil, errors.New("Too many spectators")
-	}
-
-	c := newClient("spectator")
-	r.spectators[c] = true
-	c.Send(r.lobbyLocked())
-
-	if r.started {
-		c.Send(r.startMsg)
-		if r.lastGod != nil {
-			c.Send(*r.lastGod)
-		}
-	}
-	return c, nil
-}
-
-func (r *Room) DropSpectator(c *Client) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	delete(r.spectators, c)
 }

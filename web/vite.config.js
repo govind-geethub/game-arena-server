@@ -3,6 +3,10 @@ import react from '@vitejs/plugin-react'
 
 export default defineConfig({
   plugins: [react()],
+  build: {
+    outDir: '../ui/dist',   // relative to web/, so this becomes project root
+    emptyOutDir: true,      // folder is outside web so required
+  },
   server: {
     proxy: {
       '/create': 'http://localhost:8080',

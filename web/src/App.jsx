@@ -39,7 +39,6 @@ export default function App() {
           isHost={arena.isHost}
           error={arena.error}
           onStart={arena.startMatch}
-          onGodsEye={arena.openGodsEye}
         />
       )}
 
@@ -60,11 +59,6 @@ export default function App() {
                 match={arena.match}
                 onAction={arena.sendAction}
               />
-              {arena.isHost && (
-                <button className="btn block" onClick={arena.openGodsEye}>
-                  God's eye (host view)
-                </button>
-              )}
             </div>
           </div>
         </>

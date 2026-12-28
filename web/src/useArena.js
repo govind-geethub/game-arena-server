@@ -3,8 +3,6 @@ import { recallIdentity, rememberIdentity } from './identityStore'
 
 const NAME_RE = /^[A-Za-z0-9_]{1,16}$/
 const SESSION_KEY = 'arena.session'
-// where the God's eye page lives: the Go server (port 8080) while developing
-const GOD_ORIGIN = import.meta.env.DEV ? 'http://localhost:8080' : ''
 
 // the session is only "where was I": party code, name. It is per tab, so a refresh rejoins.
 function loadSession() {
@@ -211,14 +209,8 @@ export function useArena() {
     if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj))
   }
 
-  // host only: the read-only full view opens in a new tab
-  function openGodsEye() {
-    if (!hostTokenRef.current || !code) return
-    window.open(GOD_ORIGIN + '/godseye.html#' + code + '.' + hostTokenRef.current, '_blank')
-  }
-
   return {
     screen, name, uid, code, players, isHost, error, match, lastRound, prevPos, scores,
-    createParty, joinParty, startMatch, sendAction, openGodsEye,
+    createParty, joinParty, startMatch, sendAction,
   }
 }

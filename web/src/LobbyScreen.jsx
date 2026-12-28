@@ -1,4 +1,4 @@
-export default function LobbyScreen({ code, players, name, uid, isHost, error, onStart, onGodsEye }) {
+export default function LobbyScreen({ code, players, name, uid, isHost, error, onStart }) {
   return (
     <div className="card">
       <div className="code-label">Party code</div>
@@ -25,9 +25,6 @@ export default function LobbyScreen({ code, players, name, uid, isHost, error, o
           <>
             <button className="btn primary block" onClick={onStart}>
               Start match
-            </button>
-            <button className="btn block" onClick={onGodsEye}>
-              Open God's eye (host view)
             </button>
           </>
         ) : (
