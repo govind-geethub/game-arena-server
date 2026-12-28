@@ -1,0 +1,43 @@
+# Name shown on GitHub's Actions tab and in the badge
+name: CI
+
+# When to run: on every push to the main branch, and on every pull request
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  go:
+    # A fresh Ubuntu machine, created for this run and thrown away afterwards
+    runs-on: ubuntu-latest
+    steps:
+      # 1. download your repository onto that machine
+      - uses: actions/checkout@v4
+
+      # 2. install Go, using the version your go.mod asks for (also caches downloaded modules)
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      # 3. fail if any file is not gofmt-formatted ("gofmt -l" lists unformatted files)
+      - name: Check formatting
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "These files need gofmt -w:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      # 4. static checks
+      - name: Vet
+        run: go vet ./...
+
+      # 5. make sure everything, including cmd/loadbot, compiles
+      - name: Build
+        run: go build ./...
+
+      # 6. run every test with the race detector; -count=1 means "don't reuse cached results"
+      - name: Test with race detector
+        run: go test -race -count=1 ./...
